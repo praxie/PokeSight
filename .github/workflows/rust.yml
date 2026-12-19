@@ -27,7 +27,8 @@ jobs:
       - name: Install Tesseract and the window system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev
+          sudo apt-get install -y \
+            libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev libpipewire-0.3-dev libspa-0.2-dev libgbm-dev libdbus-1-dev libwayland-dev libxcb-shm0-dev libxcb-randr0-dev
 
       - uses: dtolnay/rust-toolchain@stable
 

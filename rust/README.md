@@ -32,7 +32,7 @@ You need Rust 1.95 or newer (eframe needs it), plus Tesseract and Leptonica (the
 **Linux (Debian/Ubuntu)**
 
 ```bash
-sudo apt install libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev
+sudo apt install libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev libpipewire-0.3-dev libspa-0.2-dev libgbm-dev libdbus-1-dev libwayland-dev libxcb-shm0-dev libxcb-randr0-dev
 ```
 
 ```bash
