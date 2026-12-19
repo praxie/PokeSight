@@ -29,8 +29,16 @@ sudo apt install libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev
 cargo build --release
 ```
 
-**Windows** (not yet tested): install the libraries with [vcpkg](https://vcpkg.io). `tesseract-sys` finds
-them through `VCPKG_ROOT`.
+**Windows .exe from Linux**: `tools/build-windows.sh` cross-compiles one self-contained `PokeSight.exe`
+(Tesseract, Leptonica and the OCR models inside; only Windows' own DLLs needed) and packs it into
+`dist/PokeSight-win.zip`. It builds Tesseract and Leptonica as static MinGW libraries the first time.
+
+```bash
+tools/build-windows.sh
+```
+
+**On Windows itself** (not yet tested): install the libraries with [vcpkg](https://vcpkg.io), then build
+with `VCPKG_ROOT`, `VCPKGRS_TRIPLET=x64-windows-static-md` and `LIBCLANG_PATH` (LLVM's `bin`) set.
 
 ```bash
 vcpkg install tesseract:x64-windows-static-md
