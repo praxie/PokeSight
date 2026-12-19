@@ -1,5 +1,6 @@
 //! Dims all monitors and lets the user drag a rectangle around a part of the screen. Esc cancels.
 
+use crate::i18n::{tr, trf};
 use egui::{Color32, Pos2, Rect, Stroke, TextureHandle, Vec2, ViewportBuilder, ViewportId};
 
 use super::theme;
@@ -63,7 +64,7 @@ impl AreaSelector {
         let ppp = self.pixels_per_point;
         let [left, top, width, height] = self.desktop;
         let builder = ViewportBuilder::default()
-            .with_title("Select an area")
+            .with_title(tr("Select an area"))
             .with_decorations(false)
             .with_always_on_top()
             .with_position(Pos2::new(left as f32 / ppp, top as f32 / ppp))
@@ -110,7 +111,7 @@ impl AreaSelector {
             painter.rect_stroke(rect, 0.0, Stroke::new(2.0, theme::YELLOW), egui::StrokeKind::Outside);
             painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(255, 203, 5, 30));
         }
-        let hint = format!("{}  (Esc to cancel)", self.instruction);
+        let hint = trf("{instruction}  (Esc to cancel)", &[("instruction", &self.instruction)]);
         let galley = painter.layout_no_wrap(hint, egui::FontId::proportional(18.0), theme::TEXT);
         let hint_rect = Rect::from_min_size(area.min + Vec2::new(24.0, 24.0), galley.size() + Vec2::new(24.0, 14.0));
         painter.rect_filled(hint_rect, 10.0, theme::SURFACE_1);

@@ -27,17 +27,17 @@ pub enum GameCategory {
 impl GameCategory {
     pub fn section_title(self) -> &'static str {
         match self {
-            GameCategory::Official => "Games",
-            GameCategory::RomHack => "ROM hacks",
-            GameCategory::Custom => "Custom games",
+            GameCategory::Official => crate::i18n::tr("Games"),
+            GameCategory::RomHack => crate::i18n::tr("ROM hacks"),
+            GameCategory::Custom => crate::i18n::tr("Custom games"),
         }
     }
 
     pub fn badge(self) -> &'static str {
         match self {
             GameCategory::Official => "",
-            GameCategory::RomHack => "ROM hack",
-            GameCategory::Custom => "Custom",
+            GameCategory::RomHack => crate::i18n::tr("ROM hack"),
+            GameCategory::Custom => crate::i18n::tr("Custom"),
         }
     }
 }
@@ -242,6 +242,11 @@ pub fn load_catalog() -> Result<Vec<GameDefinition>, String> {
             game.validate().map_err(|e| format!("Invalid resource {path}: {e}"))?;
             game.id = id.clone();
             game.category = category;
+            // Every official game came out in Spanish; the shared game data lists only the languages the Java
+            // version reads. ROM hacks are in English.
+            if category == GameCategory::Official && !game.languages.contains(&Language::Es) {
+                game.languages.push(Language::Es);
+            }
             games.push(game);
         }
     }
@@ -300,5 +305,14 @@ mod tests {
     fn yellow_names_are_read_in_yellow_too() {
         assert_eq!(game("platinum-together").name_colors(), vec![TextColor::Dark, TextColor::LightOrYellow]);
         assert_eq!(game("platinum").name_colors(), vec![TextColor::Dark, TextColor::Light]);
+    }
+
+    #[test]
+    fn official_games_are_offered_in_spanish() {
+        let games = catalog();
+        let platinum = games.iter().find(|g| g.id == "platinum").unwrap();
+        assert!(platinum.languages.contains(&Language::Es));
+        let unbound = games.iter().find(|g| g.id == "unbound").unwrap();
+        assert_eq!(unbound.languages, vec![Language::En]);
     }
 }

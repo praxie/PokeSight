@@ -1,6 +1,7 @@
 //! Matchups by types and base stats: which attack types hurt a defender, which of the team's moves hit it hardest,
 //! which team member is the best switch-in, which types the team's moves cover, and which moves a Pokémon can learn.
 
+use crate::i18n::trf;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -170,10 +171,12 @@ impl AttackStyle {
     pub fn explain(form: &Form) -> String {
         let attack = form.stat(Stat::Attack);
         let special = form.stat(Stat::SpecialAttack);
+        let (attack, special) = (attack.to_string(), special.to_string());
+        let values = [("attack", attack.as_str()), ("special", special.as_str())];
         match AttackStyle::of(form) {
-            AttackStyle::Physical => format!("Physical: Atk {attack} > SpA {special}\nPhysical moves hit harder"),
-            AttackStyle::Special => format!("Special: SpA {special} > Atk {attack}\nSpecial moves hit harder"),
-            AttackStyle::Mixed => format!("Mixed: Atk {attack} ≈ SpA {special}\nBoth kinds of moves work"),
+            AttackStyle::Physical => trf("Physical: Atk {attack} > SpA {special}\nPhysical moves hit harder", &values),
+            AttackStyle::Special => trf("Special: SpA {special} > Atk {attack}\nSpecial moves hit harder", &values),
+            AttackStyle::Mixed => trf("Mixed: Atk {attack} ≈ SpA {special}\nBoth kinds of moves work", &values),
         }
     }
 }

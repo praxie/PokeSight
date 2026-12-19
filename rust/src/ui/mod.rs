@@ -11,6 +11,7 @@ mod team;
 pub mod theme;
 mod widgets;
 
+use crate::i18n::trf;
 use std::sync::{Arc, Mutex};
 
 use area::{AreaSelector, Outcome};
@@ -39,6 +40,7 @@ struct PokeSightApp {
 impl PokeSightApp {
     fn new(cc: &eframe::CreationContext<'_>, store: SettingsStore) -> PokeSightApp {
         theme::install(&cc.egui_ctx);
+        crate::i18n::set_language(store.app().interface_language.unwrap_or_else(crate::i18n::UiLanguage::of_system));
         let update: Arc<Mutex<Option<Release>>> = Arc::default();
         if store.app().checks_for_updates() {
             let found = update.clone();
@@ -52,7 +54,7 @@ impl PokeSightApp {
         }
         let (screen, error) = match crate::game::load_catalog() {
             Ok(games) => (Screen::Start(StartView::new(games, &store)), None),
-            Err(e) => (Screen::Start(StartView::new(Vec::new(), &store)), Some(format!("Cannot load the game list: {e}"))),
+            Err(e) => (Screen::Start(StartView::new(Vec::new(), &store)), Some(trf("Cannot load the game list: {error}", &[("error", &e)]))),
         };
         PokeSightApp { window: store.app().window, store, screen, selecting: None, update, error }
     }
@@ -67,7 +69,7 @@ impl PokeSightApp {
         }
         match crate::game::load_catalog() {
             Ok(games) => self.screen = Screen::Start(StartView::new(games, &self.store)),
-            Err(e) => self.error = Some(format!("Cannot load the game list: {e}")),
+            Err(e) => self.error = Some(trf("Cannot load the game list: {error}", &[("error", &e)])),
         }
     }
 
@@ -120,7 +122,7 @@ impl eframe::App for PokeSightApp {
                     let name = settings.game.name.clone();
                     match BattleView::start(settings, &self.store, &ctx) {
                         Ok(view) => self.screen = Screen::Battle(Box::new(view)),
-                        Err(e) => self.error = Some(format!("Cannot start {name}: {e}")),
+                        Err(e) => self.error = Some(trf("Cannot start {game}: {error}", &[("game", &name), ("error", &e)])),
                     }
                 }
             },

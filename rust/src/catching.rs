@@ -1,5 +1,6 @@
 //! Which Pokémon of a game are worth catching (the star next to a name), and why.
 
+use crate::i18n::{tr, trf};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::OnceLock;
 
@@ -22,10 +23,10 @@ pub enum Group {
 impl Group {
     pub fn label(self) -> &'static str {
         match self {
-            Group::Legendary => "Legendary Pokémon",
-            Group::Mythical => "Mythical Pokémon",
-            Group::UltraBeast => "Ultra Beast",
-            Group::Paradox => "Paradox Pokémon",
+            Group::Legendary => tr("Legendary Pokémon"),
+            Group::Mythical => tr("Mythical Pokémon"),
+            Group::UltraBeast => tr("Ultra Beast"),
+            Group::Paradox => tr("Paradox Pokémon"),
         }
     }
 }
@@ -199,7 +200,10 @@ impl CatchAdvice {
                 let author = list.author.as_deref().unwrap_or("");
                 self.reasons.insert(
                     species,
-                    format!("Smogon in-game tier {}: {}\n{} ({author})", entry.tier, entry.name, list.name),
+                    trf(
+                        "Smogon in-game tier {tier}: {tier_name}\n{list} ({author})",
+                        &[("tier", &entry.tier.to_string()), ("tier_name", &entry.name), ("list", &list.name), ("author", &author)],
+                    ),
                 );
             }
         }
@@ -237,11 +241,14 @@ impl CatchAdvice {
                 .filter(|t| leaders[&id].contains(t))
                 .map(|&t| ruleset.type_chart.name(t, language))
                 .collect();
-            let reason = format!(
-                "Top {TOP_PER_TYPE} {} Pokémon by base stats: {} ({})",
-                types.join("/"),
-                leader.name(language),
-                total(&id)
+            let reason = trf(
+                "Top {count} {types} Pokémon by base stats: {leader} ({total})",
+                &[
+                    ("count", &TOP_PER_TYPE.to_string()),
+                    ("types", &types.join("/")),
+                    ("leader", leader.name(language)),
+                    ("total", &total(&id).to_string()),
+                ],
             );
             let mut stage = id;
             let mut steps = 0;

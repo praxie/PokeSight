@@ -1,6 +1,7 @@
 //! The team editor: up to six Pokémon with up to four damaging moves each, read from the game or typed in, and how
 //! well the team's moves cover the types.
 
+use crate::i18n::{tr, trf};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -142,7 +143,7 @@ impl TeamEditor {
         let mut action = EditorAction::None;
         let mut open = true;
         self.poll_reading();
-        egui::Window::new("Your team")
+        egui::Window::new(tr("Your team"))
             .open(&mut open)
             .default_size([760.0, 600.0])
             .vscroll(true)
@@ -175,7 +176,7 @@ impl TeamEditor {
                     }
                 }
                 if reading.moves.is_empty() {
-                    self.message = Some("No damaging move was read - is the move list on screen?".into());
+                    self.message = Some(tr("No damaging move was read - is the move list on screen?").into());
                 }
                 let r = &mut self.rows[row];
                 for i in 0..4 {
@@ -186,13 +187,13 @@ impl TeamEditor {
                         .unwrap_or_default();
                 }
             }
-            Err(e) => self.message = Some(format!("Reading failed: {e}")),
+            Err(e) => self.message = Some(trf("Reading failed: {error}", &[("error", &e)])),
         }
     }
 
     fn start_reading(&mut self, row: usize, ctx: &egui::Context) {
         let Some(moves_area) = self.moves_area else {
-            self.message = Some("Select the moves area first (Moves area…)".into());
+            self.message = Some(tr("Select the moves area first (Moves area…)").into());
             return;
         };
         let (sender, receiver) = channel();
@@ -215,17 +216,17 @@ impl TeamEditor {
         let language = self.language;
         let ruleset = self.ruleset.clone();
         let chart = &ruleset.type_chart;
-        hint(ui, "Read a Pokémon from the game's move list (fight menu or summary page), or type it in.");
+        hint(ui, tr("Read a Pokémon from the game's move list (fight menu or summary page), or type it in."));
         ui.horizontal(|ui| {
-            let moves = self.moves_area.map(|a| a.to_string()).unwrap_or_else(|| "not selected".into());
-            let names = self.name_area.map(|a| a.to_string()).unwrap_or_else(|| "not selected".into());
-            if ui.button("Moves area…").on_hover_text(format!("Moves area: {moves}")).clicked() {
+            let moves = self.moves_area.map(|a| a.to_string()).unwrap_or_else(|| tr("not selected").into());
+            let names = self.name_area.map(|a| a.to_string()).unwrap_or_else(|| tr("not selected").into());
+            if ui.button(tr("Moves area…")).on_hover_text(trf("Moves area: {area}", &[("area", &moves)])).clicked() {
                 action = EditorAction::SelectArea(AreaKind::Moves);
             }
-            if ui.button("Name area…").on_hover_text(format!("Name area: {names}")).clicked() {
+            if ui.button(tr("Name area…")).on_hover_text(trf("Name area: {area}", &[("area", &names)])).clicked() {
                 action = EditorAction::SelectArea(AreaKind::Name);
             }
-            if pool.is_some() && ui.button("Learnable moves").clicked() {
+            if pool.is_some() && ui.button(tr("Learnable moves")).clicked() {
                 action = EditorAction::OpenLearnable(String::new());
             }
         });
@@ -244,7 +245,7 @@ impl TeamEditor {
                     ui.horizontal(|ui| {
                         let preferred = HashSet::new();
                         let id = ui.scope_id().with(("member", index));
-                        if let Some(p) = search_field(ui, id, &mut row.search, &self.pokemon_options, "Pokémon…", 150.0, &preferred, true) {
+                        if let Some(p) = search_field(ui, id, &mut row.search, &self.pokemon_options, tr("Pokémon…"), 150.0, &preferred, true) {
                             row.pokemon = Some(p);
                         }
                         if row.search.trim().is_empty() {
@@ -253,16 +254,16 @@ impl TeamEditor {
                         if let Some(form) = row.pokemon.and_then(|p| ruleset.form(p.species, p.form)) {
                             theme::badges(ui, &form.types, chart, language);
                         }
-                        ui.toggle_value(&mut row.show_nickname, "Nickname")
-                            .on_hover_text("The name your own name box shows instead of the species");
+                        ui.toggle_value(&mut row.show_nickname, tr("Nickname"))
+                            .on_hover_text(tr("The name your own name box shows instead of the species"));
                         if row.show_nickname {
                             ui.add(egui::TextEdit::singleline(&mut row.nickname).desired_width(90.0));
                         }
                         let reading = reading_row == Some(index);
-                        if ui.add_enabled(reading_row.is_none(), egui::Button::new(if reading { "Reading…" } else { "Read" })).clicked() {
+                        if ui.add_enabled(reading_row.is_none(), egui::Button::new(if reading { tr("Reading…") } else { tr("Read") })).clicked() {
                             read_row = Some(index);
                         }
-                        if ui.button("Clear").clicked() {
+                        if ui.button(tr("Clear")).clicked() {
                             *row = Row::default();
                         }
                     });
@@ -274,7 +275,7 @@ impl TeamEditor {
                         for slot in 0..4 {
                             let id = ui.scope_id().with(("move", index, slot));
                             if let Some(m) =
-                                search_field(ui, id, &mut row.move_texts[slot], &self.move_options, "Move…", 120.0, &learnable, true)
+                                search_field(ui, id, &mut row.move_texts[slot], &self.move_options, tr("Move…"), 120.0, &learnable, true)
                             {
                                 row.moves[slot] = Some(m);
                             }
@@ -296,10 +297,10 @@ impl TeamEditor {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.add(theme::primary_button("Save team")).clicked() {
+            if ui.add(theme::primary_button(tr("Save team"))).clicked() {
                 action = EditorAction::Save(self.team());
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(tr("Cancel")).clicked() {
                 action = EditorAction::Cancel;
             }
         });
@@ -315,8 +316,11 @@ impl TeamEditor {
         let team = self.team();
         let coverage = TeamCoverage::of(&team, ruleset, pool);
         let all = chart.types().len();
-        theme::section_title(ui, "TEAM COVERAGE");
-        ui.label(format!("{} / {all} types hit super effectively", all - coverage.unhit.len()));
+        theme::section_title(ui, tr("TEAM COVERAGE"));
+        ui.label(trf(
+            "{hit} / {all} types hit super effectively",
+            &[("hit", &(all - coverage.unhit.len()).to_string()), ("all", &all.to_string())],
+        ));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for &t in chart.types() {
@@ -329,26 +333,26 @@ impl TeamEditor {
         for suggestion in coverage.suggestions.iter().take(SUGGESTIONS_SHOWN) {
             let type_name = chart.name(suggestion.move_type, language);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Add a");
+                ui.label(tr("Add a"));
                 let badge = theme::type_badge(ui, suggestion.move_type, chart, language);
                 if pool.is_some() {
-                    let badge = badge.interact(egui::Sense::click()).on_hover_text(format!("All {type_name} moves your team learns"));
+                    let badge = badge.interact(egui::Sense::click()).on_hover_text(trf("All {type} moves your team learns", &[("type", &type_name)]));
                     if badge.clicked() {
                         action = Some(EditorAction::OpenLearnable(type_name.clone()));
                     }
                 }
-                ui.label("move: hits");
+                ui.label(tr("move: hits"));
                 for &t in &suggestion.hits {
                     theme::type_badge(ui, t, chart, language);
                 }
             });
             if !suggestion.placeable() {
-                hint(ui, &format!("No Pokémon of your team learns a {type_name} move"));
+                hint(ui, &trf("No Pokémon of your team learns a {type} move", &[("type", &type_name)]));
                 continue;
             }
             if !suggestion.empty_slots.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    hint(ui, "Empty move slot");
+                    hint(ui, tr("Empty move slot"));
                     for slot in &suggestion.empty_slots {
                         member_chip(ui, slot.member, ruleset, language, sprites);
                         if let Some(learn) = &slot.learn {
@@ -360,7 +364,7 @@ impl TeamEditor {
             let replacements: Vec<_> = suggestion.replacements.iter().take(REPLACEMENTS_SHOWN).collect();
             if let Some(first) = replacements.first() {
                 ui.horizontal_wrapped(|ui| {
-                    hint(ui, if first.lost.is_empty() { "Or replace (keeps all coverage)" } else { "Or replace (loses the least)" });
+                    hint(ui, if first.lost.is_empty() { tr("Or replace (keeps all coverage)") } else { tr("Or replace (loses the least)") });
                     for replacement in &replacements {
                         let Some(m) = ruleset.find_move(replacement.move_id) else {
                             continue;
@@ -372,7 +376,7 @@ impl TeamEditor {
                             learned(ui, learn, language, ruleset, pool);
                         }
                         if !replacement.lost.is_empty() {
-                            ui.label(RichText::new("loses").color(theme::DANGER_TEXT));
+                            ui.label(RichText::new(tr("loses")).color(theme::DANGER_TEXT));
                             for &t in &replacement.lost {
                                 theme::type_badge(ui, t, chart, language);
                             }

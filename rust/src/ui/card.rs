@@ -1,5 +1,6 @@
 //! One opposing Pokémon: its types, what hits it, your best moves and switch-ins, and its base stats.
 
+use crate::i18n::{tr, trf};
 use std::collections::HashSet;
 
 use egui::{Color32, RichText, Ui};
@@ -66,11 +67,11 @@ pub fn show(
             sprite(ui, texture.as_ref(), if compact { 64.0 } else { 80.0 });
             ui.vertical(|ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let name = analysis.map(|a| a.name.as_str()).unwrap_or("Unknown Pokémon");
+                    let name = analysis.map(|a| a.name.as_str()).unwrap_or(tr("Unknown Pokémon"));
                     ui.label(RichText::new(name).size(22.0).strong());
                     if let Some(reason) = context.catching.reason(entry.pokemon.species) {
                         theme::star(ui, 20.0, theme::YELLOW)
-                            .on_hover_text(format!("Worth catching\n{reason}"));
+                            .on_hover_text(trf("Worth catching\n{reason}", &[("reason", reason)]));
                     }
                 });
                 if let Some(a) = analysis {
@@ -80,19 +81,19 @@ pub fn show(
                         }
                         if a.tera {
                             theme::chip(ui, "TERA", Color32::from_rgb(0xb0, 0xb2, 0xe6), theme::DARK_TEXT)
-                                .on_hover_text("Terastallized: it has this type alone now");
+                                .on_hover_text(tr("Terastallized: it has this type alone now"));
                         }
                     });
                 }
                 if !compact {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.small_button("Change").clicked() {
+                        if ui.small_button(tr("Change")).clicked() {
                             state.changing = !state.changing;
                             state.text.clear();
                         }
                         if context.terastal {
-                            ui.menu_button("Tera…", |ui| {
-                                if ui.button("No Tera").clicked() {
+                            ui.menu_button(tr("Tera…"), |ui| {
+                                if ui.button(tr("No Tera")).clicked() {
                                     action = Some(CardAction::Tera(None));
                                     ui.close();
                                 }
@@ -104,9 +105,9 @@ pub fn show(
                                 }
                             })
                             .response
-                            .on_hover_text("It terastallized: pick its Tera type");
+                            .on_hover_text(tr("It terastallized: pick its Tera type"));
                         }
-                        if entry.added && ui.small_button("Remove").clicked() {
+                        if entry.added && ui.small_button(tr("Remove")).clicked() {
                             action = Some(CardAction::Remove);
                         }
                     });
@@ -120,7 +121,7 @@ pub fn show(
                 id,
                 &mut state.text,
                 context.pokemon_options,
-                "Type the correct Pokémon…",
+                tr("Type the correct Pokémon…"),
                 220.0,
                 &HashSet::new(),
                 false,
@@ -130,8 +131,12 @@ pub fn show(
             }
         }
         if !entry.added && !compact {
-            let note = if entry.corrected { " (corrected)" } else { " - use Change to pick the right Pokémon" };
-            ui.label(RichText::new(format!("Read: \"{}\"{note}", entry.read_text)).color(MUTED).size(12.0));
+            let template = if entry.corrected {
+                "Read: \"{text}\" (corrected)"
+            } else {
+                "Read: \"{text}\" - use Change to pick the right Pokémon"
+            };
+            ui.label(RichText::new(trf(template, &[("text", &entry.read_text)])).color(MUTED).size(12.0));
         }
         let Some(a) = analysis else {
             return;
@@ -150,12 +155,12 @@ pub fn show(
             best_moves(ui, a, context);
             best_switch_ins(ui, a, context);
         } else if !compact {
-            ui.label(RichText::new("Set your team to see which of your moves hits hardest.").color(MUTED).size(12.0));
+            ui.label(RichText::new(tr("Set your team to see which of your moves hits hardest.")).color(MUTED).size(12.0));
         }
         for (title, include) in [
-            ("SUPER EFFECTIVE", (|m: f64| m > 1.0) as fn(f64) -> bool),
-            ("NOT VERY EFFECTIVE", |m: f64| m > 0.0 && m < 1.0),
-            ("NO EFFECT", |m: f64| m == 0.0),
+            (tr("SUPER EFFECTIVE"), (|m: f64| m > 1.0) as fn(f64) -> bool),
+            (tr("NOT VERY EFFECTIVE"), |m: f64| m > 0.0 && m < 1.0),
+            (tr("NO EFFECT"), |m: f64| m == 0.0),
         ] {
             let rows: Vec<&(f64, Vec<PokemonType>)> = a.matchup.by_multiplier.iter().filter(|(m, _)| include(*m)).collect();
             if rows.is_empty() {
@@ -195,11 +200,13 @@ fn danger_hints(analysis: &EnemyAnalysis, context: &CardContext<'_>) -> Vec<(Col
         let fill = if one_hit { Color32::from_rgba_unmultiplied(227, 53, 13, 90) } else { Color32::from_rgba_unmultiplied(227, 53, 13, 46) };
         warnings.push((
             fill,
-            format!(
-                "⚠ {} takes {} from {}",
-                pokemon_name(context.ruleset, active, context.language),
-                theme::format_multiplier(switch_in.worst),
-                names.join(" and ")
+            trf(
+                "⚠ {pokemon} takes {multiplier} from {types}",
+                &[
+                    ("pokemon", &pokemon_name(context.ruleset, active, context.language)),
+                    ("multiplier", &theme::format_multiplier(switch_in.worst)),
+                    ("types", &names.join(tr(" and "))),
+                ],
             ),
         ));
     }
@@ -241,17 +248,17 @@ fn best_moves(ui: &mut Ui, analysis: &EnemyAnalysis, context: &CardContext<'_>) 
         return;
     }
     ui.add_space(4.0);
-    theme::section_title(ui, "YOUR BEST MOVES");
+    theme::section_title(ui, tr("YOUR BEST MOVES"));
     egui::Grid::new(ui.scope_id().with("best-moves")).num_columns(5).spacing([10.0, 4.0]).show(ui, |ui| {
-        header(ui, "EFFECT", "Type effectiveness of the move against this Pokémon");
-        header(ui, "MOVE", "Your team's move");
-        header(ui, "TYPE", "The move's type");
-        header(ui, "POKÉMON", "Your Pokémon that knows the move; STAB = the move has its type (1.5× damage)");
+        header(ui, tr("EFFECT"), tr("Type effectiveness of the move against this Pokémon"));
+        header(ui, tr("MOVE"), tr("Your team's move"));
+        header(ui, tr("TYPE"), tr("The move's type"));
+        header(ui, tr("POKÉMON"), tr("Your Pokémon that knows the move; STAB = the move has its type (1.5× damage)"));
         header(
             ui,
-            "SCORE",
-            "Power × effectiveness × 1.5 with STAB × your Pokémon's Attack (Sp. Atk for special moves) / its Defense \
-             (Sp. Def), base stats. Ranks the moves; not the real damage",
+            tr("SCORE"),
+            tr("Power × effectiveness × 1.5 with STAB × your Pokémon's Attack (Sp. Atk for special moves) / its Defense \
+             (Sp. Def), base stats. Ranks the moves; not the real damage"),
         );
         ui.end_row();
         for option in &shown {
@@ -265,11 +272,13 @@ fn best_moves(ui: &mut Ui, analysis: &EnemyAnalysis, context: &CardContext<'_>) 
             if bold {
                 name = name.strong().size(15.0);
             }
-            ui.label(name).on_hover_text(format!(
-                "{} · {} · power {}",
-                ruleset.type_chart.name(m.move_type, language),
-                theme::category_name(m.category),
-                m.power
+            ui.label(name).on_hover_text(trf(
+                "{type} · {category} · power {power}",
+                &[
+                    ("type", &ruleset.type_chart.name(m.move_type, language)),
+                    ("category", theme::category_name(m.category)),
+                    ("power", &m.power.to_string()),
+                ],
             ));
             theme::type_badge(ui, m.move_type, &ruleset.type_chart, language);
             let user = pokemon_name(ruleset, option.user, language) + if option.stab { "  ·  STAB" } else { "" };
@@ -288,19 +297,19 @@ fn best_switch_ins(ui: &mut Ui, analysis: &EnemyAnalysis, context: &CardContext<
     let ruleset = context.ruleset;
     let language = context.language;
     ui.add_space(4.0);
-    theme::section_title(ui, "BEST SWITCH-INS").on_hover_text(
+    theme::section_title(ui, tr("BEST SWITCH-INS")).on_hover_text(tr(
         "Your team members that deal the most damage for the damage they take: the score of the best move / (the worst \
          multiplier against the opponent's own types × the opponent's Attack / the Defense or Sp. Atk / Sp. Def, \
          whichever is worse). Base stats: levels are not known",
-    );
+    ));
     egui::Grid::new(ui.scope_id().with("switch-ins")).num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
-        header(ui, "POKÉMON", "Best switch-in first");
-        header(ui, "BEST MOVE", "Its strongest move against this Pokémon and its type effectiveness");
+        header(ui, tr("POKÉMON"), tr("Best switch-in first"));
+        header(ui, tr("BEST MOVE"), tr("Its strongest move against this Pokémon and its type effectiveness"));
         ui.label("");
         header(
             ui,
-            "TAKES",
-            "The most it takes from the opponent's attacks of its own types (its STAB moves); hover a value for each type",
+            tr("TAKES"),
+            tr("The most it takes from the opponent's attacks of its own types (its STAB moves); hover a value for each type"),
         );
         ui.end_row();
         for (i, switch_in) in analysis.switch_ins.iter().take(SWITCH_INS_SHOWN).enumerate() {
@@ -325,7 +334,7 @@ fn switch_in_row(ui: &mut Ui, rank: usize, switch_in: &SwitchIn, context: &CardC
         }
         None => {
             ui.label("");
-            ui.label(RichText::new("no hitting move").color(MUTED));
+            ui.label(RichText::new(tr("no hitting move")).color(MUTED));
         }
     }
     let details: Vec<String> = switch_in
@@ -344,16 +353,16 @@ fn header(ui: &mut Ui, text: &str, explanation: &str) {
 fn base_stats(ui: &mut Ui, analysis: &EnemyAnalysis) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        theme::section_title(ui, "BASE STATS");
+        theme::section_title(ui, tr("BASE STATS"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(format!("BST {}", analysis.base_stat_total())).color(MUTED))
-                .on_hover_text("Base Stat Total (sum of all six base stats)");
+            ui.label(RichText::new(trf("BST {total}", &[("total", &analysis.base_stat_total().to_string())])).color(MUTED))
+                .on_hover_text(tr("Base Stat Total (sum of all six base stats)"));
         });
     });
     let cells = [
-        [("HP", "HP", Stat::Hp), ("SPE", "Speed", Stat::Speed)],
-        [("ATK", "Attack", Stat::Attack), ("SPA", "Sp. Atk", Stat::SpecialAttack)],
-        [("DEF", "Defense", Stat::Defense), ("SPD", "Sp. Def", Stat::SpecialDefense)],
+        [(tr("HP"), tr("HP"), Stat::Hp), (tr("SPE"), tr("Speed"), Stat::Speed)],
+        [(tr("ATK"), tr("Attack"), Stat::Attack), (tr("SPA"), tr("Sp. Atk"), Stat::SpecialAttack)],
+        [(tr("DEF"), tr("Defense"), Stat::Defense), (tr("SPD"), tr("Sp. Def"), Stat::SpecialDefense)],
     ];
     ui.columns(2, |columns| {
         for row in cells {

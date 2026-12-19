@@ -1,5 +1,6 @@
 //! The start screen: pick the game, its language and options, and the screen areas to read.
 
+use crate::i18n::{tr, trf};
 use egui::{RichText, Ui};
 
 use super::theme;
@@ -25,12 +26,12 @@ pub enum AreaKind {
 impl AreaKind {
     pub fn instruction(self) -> &'static str {
         match self {
-            AreaKind::Single => "Drag a rectangle around the opponent's name box in a single battle",
-            AreaKind::Double => "Drag a rectangle around both opponents' name boxes in a double battle",
-            AreaKind::Own => "Drag a rectangle around your own Pokémon's name box in a single battle",
-            AreaKind::OwnDouble => "Drag a rectangle around both of your own Pokémon's name boxes in a double battle",
-            AreaKind::Moves => "Drag a rectangle around the move list (fight menu or summary page)",
-            AreaKind::Name => "Drag a rectangle around the Pokémon's name next to its moves",
+            AreaKind::Single => tr("Drag a rectangle around the opponent's name box in a single battle"),
+            AreaKind::Double => tr("Drag a rectangle around both opponents' name boxes in a double battle"),
+            AreaKind::Own => tr("Drag a rectangle around your own Pokémon's name box in a single battle"),
+            AreaKind::OwnDouble => tr("Drag a rectangle around both of your own Pokémon's name boxes in a double battle"),
+            AreaKind::Moves => tr("Drag a rectangle around the move list (fight menu or summary page)"),
+            AreaKind::Name => tr("Drag a rectangle around the Pokémon's name next to its moves"),
         }
     }
 
@@ -141,10 +142,10 @@ impl StartView {
                 ui.label(RichText::new("PokeSight").strong().size(16.0));
                 if let Some(release) = update {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(theme::accent_button("Download")).clicked() {
+                        if ui.add(theme::accent_button(tr("Download"))).clicked() {
                             action = StartAction::OpenUrl(release.page.clone());
                         }
-                        ui.label(format!("PokeSight {} is available", release.version));
+                        ui.label(trf("PokeSight {version} is available", &[("version", &release.version)]));
                     });
                 }
             });
@@ -172,16 +173,35 @@ impl StartView {
             theme::poke_ball(ui, 56.0, 1.0);
             ui.vertical(|ui| {
                 ui.label(RichText::new("PokeSight").size(30.0).strong());
-                ui.label(RichText::new("Live weaknesses of your opponents, right next to your game.").color(theme::MUTED));
+                ui.label(RichText::new(tr("Live weaknesses of your opponents, right next to your game.")).color(theme::MUTED));
             });
         });
         ui.add_space(10.0);
         if self.games.is_empty() {
-            ui.label("No games found.");
+            ui.label(tr("No games found."));
             return None;
         }
         egui::Grid::new("start-form").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-            ui.label("Game");
+            ui.label(tr("Interface"));
+            let mut interface = crate::i18n::language();
+            egui::ComboBox::from_id_salt("interface-language").width(300.0).selected_text(interface.display_name()).show_ui(
+                ui,
+                |ui| {
+                    for l in crate::i18n::UiLanguage::ALL {
+                        ui.selectable_value(&mut interface, l, l.display_name());
+                    }
+                },
+            );
+            if interface != crate::i18n::language() {
+                crate::i18n::set_language(interface);
+                let mut app = store.app();
+                app.interface_language = Some(interface);
+                if let Err(e) = store.save_app(&app) {
+                    self.error = Some(e);
+                }
+            }
+            ui.end_row();
+            ui.label(tr("Game"));
             let mut picked = None;
             let current = self.games[self.selected].name.clone();
             egui::ComboBox::from_id_salt("game").width(300.0).selected_text(current).height(420.0).show_ui(ui, |ui| {
@@ -212,7 +232,7 @@ impl StartView {
                 }
             let game = self.games[self.selected].clone();
             if game.languages.len() > 1 {
-                ui.label("Language");
+                ui.label(tr("Game language"));
                 let mut languages = game.languages.clone();
                 languages.sort();
                 egui::ComboBox::from_id_salt("language").width(300.0).selected_text(self.language.display_name()).show_ui(ui, |ui| {
@@ -223,7 +243,7 @@ impl StartView {
                 ui.end_row();
             }
             if !game.options.is_empty() {
-                ui.label("Rules");
+                ui.label(tr("Rules"));
                 ui.vertical(|ui| {
                     let values = store.app().options(&game.id);
                     for option in &game.options {
@@ -241,21 +261,21 @@ impl StartView {
                 ui.end_row();
             }
             for (kind, label) in [
-                (AreaKind::Single, "Single battle area"),
-                (AreaKind::Double, "Double battle area"),
-                (AreaKind::Own, "Your single battle"),
-                (AreaKind::OwnDouble, "Your double battle"),
+                (AreaKind::Single, tr("Single battle area")),
+                (AreaKind::Double, tr("Double battle area")),
+                (AreaKind::Own, tr("Your single battle")),
+                (AreaKind::OwnDouble, tr("Your double battle")),
             ] {
                 ui.label(label);
                 ui.horizontal(|ui| {
                     match kind.get(&self.settings) {
                         Some(region) => ui.label(RichText::new(region.to_string()).color(theme::GOOD)),
-                        None => ui.label(RichText::new("Not selected").color(theme::MUTED)),
+                        None => ui.label(RichText::new(tr("Not selected")).color(theme::MUTED)),
                     };
-                    if ui.small_button("Select…").clicked() {
+                    if ui.small_button(tr("Select…")).clicked() {
                         action = Some(StartAction::SelectArea(kind));
                     }
-                    if ui.small_button("Clear").clicked() {
+                    if ui.small_button(tr("Clear")).clicked() {
                         self.set_area(store, kind, None);
                     }
                 });
@@ -266,31 +286,31 @@ impl StartView {
         ui.horizontal_wrapped(|ui| {
             hint(
                 ui,
-                "Areas are optional: drag a rectangle around the opponents' name boxes (without one the whole screen is \
-                 read, slower) and around your own name boxes. Never let PokeSight cover a selected area.",
+                tr("Areas are optional: drag a rectangle around the opponents' name boxes (without one the whole screen is \
+                 read, slower) and around your own name boxes. Never let PokeSight cover a selected area."),
             );
         });
         let forget = ui
             .horizontal(|ui| {
-                ui.add_enabled(self.has_glyphs, egui::Button::new("Forget learned letters").small())
+                ui.add_enabled(self.has_glyphs, egui::Button::new(tr("Forget learned letters")).small())
             })
             .inner
             .on_hover_text(
-                "PokeSight learns the letters of the game's font while you play. Forget them if names are read wrongly \
-                 after you changed the emulator's size or screen filter.",
+                tr("PokeSight learns the letters of the game's font while you play. Forget them if names are read wrongly \
+                 after you changed the emulator's size or screen filter."),
             );
         if forget.clicked() {
             let file = GlyphFont::default_file(&self.games[self.selected].id);
             match std::fs::remove_file(&file) {
                 Ok(()) => self.has_glyphs = false,
-                Err(e) => self.error = Some(format!("Cannot forget the learned letters: {e}")),
+                Err(e) => self.error = Some(trf("Cannot forget the learned letters: {error}", &[("error", &e.to_string())])),
             }
         }
         if let Some(error) = &self.error {
             ui.label(RichText::new(error).color(theme::DANGER_TEXT));
         }
         ui.add_space(10.0);
-        let start = ui.add_sized([ui.available_width(), 40.0], theme::primary_button("Start"));
+        let start = ui.add_sized([ui.available_width(), 40.0], theme::primary_button(tr("Start")));
         if start.clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) && action.is_none() {
             action = Some(StartAction::Start(self.submit(store)));
         }

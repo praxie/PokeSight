@@ -1,5 +1,6 @@
 //! Colours, fonts and small styled widgets shared by all screens (the Java version's theme.css).
 
+use crate::i18n::tr;
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Margin, RichText, Stroke, Ui, Vec2};
 
 use crate::ruleset::{Category, Language, PokemonType, TypeChart};
@@ -186,8 +187,8 @@ pub fn stat_color(value: u32) -> Color32 {
 
 pub fn category_name(category: Category) -> &'static str {
     match category {
-        Category::Physical => "Physical",
-        Category::Special => "Special",
+        Category::Physical => tr("Physical"),
+        Category::Special => tr("Special"),
     }
 }
 

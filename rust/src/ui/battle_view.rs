@@ -2,6 +2,7 @@
 //! set their team, pick which team members are out (read from their own name boxes if those areas are selected) and
 //! check what the scan captured. In borderless mode only the cards remain and fill the window.
 
+use crate::i18n::{tr, trf};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -128,7 +129,7 @@ impl BattleView {
             catching,
             sprites,
             board: BattleBoard::default(),
-            status: "Starting…".into(),
+            status: tr("Starting…").into(),
             state: State::Waiting,
             monitor: Some(monitor),
             updates,
@@ -179,7 +180,7 @@ impl BattleView {
     fn take_updates(&mut self, store: &SettingsStore) {
         let updates: Vec<Update> = self.updates.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
         for update in updates {
-            self.status = update.message.clone();
+            self.status = crate::i18n::tr_message(&update.message);
             self.state = update.state;
             // Newly read own Pokémon replace the choices; the user's choices stay until the scan reads others.
             if !update.active.is_empty() && update.active != self.last_read_active {
@@ -214,7 +215,10 @@ impl BattleView {
             log::warn!("{e}");
         }
         self.use_team(evolved);
-        self.status = format!("{before} evolved into {}: team updated", pokemon_name(&self.ruleset, read, self.language));
+        self.status = trf(
+            "{before} evolved into {after}: team updated",
+            &[("before", &before), ("after", &pokemon_name(&self.ruleset, read, self.language))],
+        );
     }
 
     fn use_team(&mut self, team: Team) {
@@ -357,15 +361,15 @@ impl BattleView {
                     theme::chip(ui, self.status.clone(), theme::SURFACE_2, color);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Change game").clicked() {
+                    if ui.small_button(tr("Change game")).clicked() {
                         action = Some(BattleAction::Back);
                     }
                     let mut borderless = self.borderless;
-                    if ui.toggle_value(&mut borderless, "Borderless").clicked() {
+                    if ui.toggle_value(&mut borderless, tr("Borderless")).clicked() {
                         self.set_borderless(&ctx, borderless);
                     }
                     let mut on_top = self.always_on_top;
-                    if ui.toggle_value(&mut on_top, "Always on top").clicked() {
+                    if ui.toggle_value(&mut on_top, tr("Always on top")).clicked() {
                         self.set_always_on_top(&ctx, on_top);
                     }
                 });
@@ -373,19 +377,19 @@ impl BattleView {
         });
         egui::Panel::top("battle-actions").frame(egui::Frame::new().fill(theme::SURFACE_0).inner_margin(8)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.add(theme::accent_button("Scan now")).clicked() {
+                if ui.add(theme::accent_button(tr("Scan now"))).clicked() {
                     self.scan_now();
                 }
-                if ui.button("Clear").clicked() {
+                if ui.button(tr("Clear")).clicked() {
                     self.clear();
                 }
-                if ui.button("Team").clicked() {
+                if ui.button(tr("Team")).clicked() {
                     self.editor_requested = true;
                 }
-                if ui.button("Capture preview").clicked() {
+                if ui.button(tr("Capture preview")).clicked() {
                     self.open_preview(ui.ctx());
                 }
-                ui.label("Out:");
+                ui.label(tr("Out:"));
                 let choices: Vec<(Option<PokemonId>, String)> = std::iter::once((None, "—".to_string()))
                     .chain(self.team.members.iter().map(|m| (Some(m.pokemon), pokemon_name(&self.ruleset, m.pokemon, self.language))))
                     .collect();
@@ -397,10 +401,10 @@ impl BattleView {
                         }
                     })
                     .response
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Your Pokémon on the field: its moves are marked, its best move in bold. Read from your own name \
                          box if its area is selected on the start screen.",
-                    );
+                    ));
                 });
                 // The second choice only matters with two opponents (double battle) or once it is set.
                 if self.board.entries().len() >= 2 || self.partner.is_some() {
@@ -411,11 +415,11 @@ impl BattleView {
                             }
                         })
                         .response
-                        .on_hover_text("Your second Pokémon in a double battle.");
+                        .on_hover_text(tr("Your second Pokémon in a double battle."));
                     });
                 }
                 let id = ui.scope_id().with("add-pokemon");
-                if let Some(p) = search_field(ui, id, &mut self.add_text, &self.pokemon_options, "Add Pokémon…", 130.0, &HashSet::new(), false) {
+                if let Some(p) = search_field(ui, id, &mut self.add_text, &self.pokemon_options, tr("Add Pokémon…"), 130.0, &HashSet::new(), false) {
                     self.board.add(p);
                 }
             });
@@ -476,8 +480,8 @@ impl BattleView {
                     ui.set_width(ui.available_width());
                     ui.label(
                         RichText::new(
-                            "No area selected: the whole screen is read, which is slower and can take other text for \
-                             a name. Select the opponent's name box: Change game, then Select….",
+                            tr("No area selected: the whole screen is read, which is slower and can take other text for \
+                             a name. Select the opponent's name box: Change game, then Select…."),
                         )
                         .color(theme::YELLOW),
                     );
@@ -488,8 +492,8 @@ impl BattleView {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() / 2.0 - 90.0).max(10.0));
                 theme::poke_ball(ui, 72.0, 0.35);
-                ui.label(RichText::new("Waiting for a battle").size(22.0).strong());
-                ui.label(RichText::new("Start a battle, press Scan now, or add a Pokémon.").color(theme::MUTED));
+                ui.label(RichText::new(tr("Waiting for a battle")).size(22.0).strong());
+                ui.label(RichText::new(tr("Start a battle, press Scan now, or add a Pokémon.")).color(theme::MUTED));
             });
             return;
         }
@@ -552,20 +556,20 @@ impl BattleView {
             .show(&ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.small_button("Scan now").clicked() {
+                        if ui.small_button(tr("Scan now")).clicked() {
                             self.scan_now();
                         }
-                        if ui.small_button("Clear").clicked() {
+                        if ui.small_button(tr("Clear")).clicked() {
                             self.clear();
                         }
-                        if ui.small_button("Team").clicked() {
+                        if ui.small_button(tr("Team")).clicked() {
                             self.editor_requested = true;
                         }
                         let mut on_top = self.always_on_top;
-                        if ui.toggle_value(&mut on_top, "Always on top").clicked() {
+                        if ui.toggle_value(&mut on_top, tr("Always on top")).clicked() {
                             self.set_always_on_top(&ctx, on_top);
                         }
-                        if ui.small_button("Exit borderless").clicked() {
+                        if ui.small_button(tr("Exit borderless")).clicked() {
                             self.set_borderless(&ctx, false);
                         }
                     });
@@ -620,14 +624,14 @@ impl BattleView {
         if let Some(textures) = &self.preview {
             let mut open = true;
             let mut save = false;
-            egui::Window::new("Capture preview").open(&mut open).default_size([520.0, 420.0]).vscroll(true).show(ctx, |ui| {
+            egui::Window::new(tr("Capture preview")).open(&mut open).default_size([520.0, 420.0]).vscroll(true).show(ctx, |ui| {
                 if textures.is_empty() {
-                    ui.label("Nothing captured yet: the first scan has not finished.");
+                    ui.label(tr("Nothing captured yet: the first scan has not finished."));
                 }
                 ui.label(
                     RichText::new(
-                        "What the last scan captured, one image per area. Black parts are PokeSight's own window, \
-                         which is never read: keep it off the game.",
+                        tr("What the last scan captured, one image per area. Black parts are PokeSight's own window, \
+                         which is never read: keep it off the game."),
                     )
                     .color(theme::MUTED),
                 );
@@ -639,7 +643,7 @@ impl BattleView {
                     let scale = (ui.available_width() / size.x).min(1.0);
                     ui.image((texture.id(), size * scale));
                 }
-                if !textures.is_empty() && ui.button("Save images").clicked() {
+                if !textures.is_empty() && ui.button(tr("Save images")).clicked() {
                     save = true;
                 }
                 if let Some(message) = &self.preview_message {
@@ -660,9 +664,14 @@ impl BattleView {
 /// "Opponent's area: 520 × 150 at (870, 70)", one per area in the order the monitor captures them.
 fn capture_captions(settings: &SessionSettings) -> Vec<String> {
     let opponents = settings.regions.iter().map(|r| {
-        if settings.whole_screen { format!("Whole screen (no area selected): {r}") } else { format!("Opponents' area: {r}") }
+        let area = r.to_string();
+        if settings.whole_screen {
+            trf("Whole screen (no area selected): {area}", &[("area", &area)])
+        } else {
+            trf("Opponents' area: {area}", &[("area", &area)])
+        }
     });
-    let own = settings.own_regions.iter().map(|r| format!("Your area: {r}"));
+    let own = settings.own_regions.iter().map(|r| trf("Your area: {area}", &[("area", &r.to_string())]));
     opponents.chain(own).collect()
 }
 
@@ -671,15 +680,15 @@ fn save_captures(captures: &[RgbImage]) -> String {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let dir: PathBuf = crate::settings::local_data_dir().join("captures");
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        return format!("Cannot save: {e}");
+        return trf("Cannot save: {error}", &[("error", &e.to_string())]);
     }
     for (i, image) in captures.iter().enumerate() {
         if let Err(e) = image.save_png(&dir.join(format!("capture-{stamp}-{}.png", i + 1))) {
-            return format!("Cannot save: {e}");
+            return trf("Cannot save: {error}", &[("error", &e.to_string())]);
         }
     }
     let _ = open::that(&dir);
-    format!("Saved to {}", dir.display())
+    trf("Saved to {folder}", &[("folder", &dir.display().to_string())])
 }
 
 /// What the own name boxes may show of the team: its species, or a member's nickname.

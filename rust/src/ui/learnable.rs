@@ -1,5 +1,6 @@
 //! The game's learnsets as a searchable table: which damaging moves a Pokémon learns and how (level, TM, tutor, egg).
 
+use crate::i18n::{tr, trf};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -14,12 +15,12 @@ use crate::ruleset::{Language, Method, Ruleset, Way};
 /// "Lv 36", "TM26", "Tutor": one way; a machine the game has no number for is "TM".
 pub fn way_text(way: &Way, move_id: u32, pool: &MovePool) -> String {
     match way.method {
-        Method::Level if way.level == 0 => "Evolve".into(),
-        Method::Level => format!("Lv {}", way.level),
+        Method::Level if way.level == 0 => tr("Evolve").into(),
+        Method::Level => trf("Lv {level}", &[("level", &way.level.to_string())]),
         Method::Machine => pool.machine(move_id).unwrap_or("TM").to_string(),
-        Method::Tutor => "Tutor".into(),
-        Method::Reminder => "Reminder".into(),
-        Method::Egg => "Egg".into(),
+        Method::Tutor => tr("Tutor").into(),
+        Method::Reminder => tr("Reminder").into(),
+        Method::Egg => tr("Egg").into(),
     }
 }
 
@@ -79,15 +80,15 @@ impl LearnableMoves {
     /// Returns false once closed.
     pub fn show(&mut self, ctx: &egui::Context, ruleset: &Ruleset, language: Language) -> bool {
         let mut open = true;
-        egui::Window::new("Learnable moves").open(&mut open).default_size([620.0, 480.0]).show(ctx, |ui| self.ui(ui, ruleset, language));
+        egui::Window::new(tr("Learnable moves")).open(&mut open).default_size([620.0, 480.0]).show(ctx, |ui| self.ui(ui, ruleset, language));
         open
     }
 
     fn ui(&mut self, ui: &mut Ui, ruleset: &Ruleset, language: Language) {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Move, type, Pokémon or TM…").desired_width(260.0));
+            ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(tr("Move, type, Pokémon or TM…")).desired_width(260.0));
             if !self.team.is_empty() {
-                ui.toggle_value(&mut self.team_only, "Your team");
+                ui.toggle_value(&mut self.team_only, tr("Your team"));
             }
         });
         let words: Vec<String> = searchable(&self.query).split_whitespace().map(str::to_string).collect();
@@ -97,7 +98,7 @@ impl LearnableMoves {
             .filter(|r| !self.team_only || self.team.contains(&r.pokemon))
             .filter(|r| words.iter().all(|w| r.key.contains(w.as_str())))
             .collect();
-        ui.label(RichText::new(format!("{} moves", rows.len())).color(theme::MUTED).size(12.0));
+        ui.label(RichText::new(trf("{count} moves", &[("count", &rows.len().to_string())])).color(theme::MUTED).size(12.0));
         let chart = &ruleset.type_chart;
         egui_extras::TableBuilder::new(ui)
             .striped(true)
@@ -107,7 +108,7 @@ impl LearnableMoves {
             .column(egui_extras::Column::initial(50.0))
             .column(egui_extras::Column::remainder())
             .header(22.0, |mut header| {
-                for title in ["Pokémon", "Move", "Type", "Power", "Learned"] {
+                for title in [tr("Pokémon"), tr("Move"), tr("Type"), tr("Power"), tr("Learned")] {
                     header.col(|ui| {
                         ui.label(RichText::new(title).color(theme::MUTED).size(12.0));
                     });

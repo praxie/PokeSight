@@ -40,6 +40,9 @@ pub struct AppSettings {
     pub update_check: Option<bool>,
     /// Values of the games' options by game id and option id; options that are not set use their default.
     pub game_options: BTreeMap<String, BTreeMap<String, bool>>,
+    /// The interface language; not set: the system's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_language: Option<crate::i18n::UiLanguage>,
 }
 
 impl AppSettings {

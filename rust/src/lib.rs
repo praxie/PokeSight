@@ -5,6 +5,7 @@ pub mod battle;
 pub mod capture;
 pub mod catching;
 pub mod game;
+pub mod i18n;
 pub mod matchup;
 pub mod ocr;
 pub mod resources;
