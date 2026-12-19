@@ -290,11 +290,10 @@ impl MatchupCalculator {
             None => form.types.clone(),
         };
         let mut threats = form.types.clone();
-        if let Some(t) = tera {
-            if !threats.contains(&t) {
+        if let Some(t) = tera
+            && !threats.contains(&t) {
                 threats.push(t);
             }
-        }
         let moves = self.rank_moves(team, form, &types);
         let switch_ins = self.switch_ins(team, form, &threats, &moves);
         Some(EnemyAnalysis {

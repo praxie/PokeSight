@@ -1,0 +1,77 @@
+# PokeSight (Rust)
+
+A Rust port of PokeSight: it reads the opponents' names from your emulator's battle screen with Tesseract
+OCR and shows their weaknesses, your team's best moves, the best switch-ins, team coverage, learnable moves
+and which Pokémon are worth catching.
+
+It uses the same game data as the Java version (`../src/main/resources`, embedded at build time) and the
+same settings files (`%APPDATA%\PokeSight` on Windows, `~/.pokesight` elsewhere). A team or capture area
+saved by one version is read by the other.
+
+## Why Rust
+
+- One small native executable. There is no JVM or jlink runtime, and the app starts instantly.
+- It is a companion that captures and reads the screen every 700 ms. Native image preprocessing and low
+  memory keep it light next to an emulator.
+- The type chart, learnsets and rulesets are checked by the compiler, and the logic is covered by unit tests.
+
+## Building
+
+You need Rust 1.95 or newer (eframe needs it), plus Tesseract and Leptonica (the C libraries) and clang, which `bindgen` uses.
+
+**Linux (Debian/Ubuntu)**
+
+```bash
+sudo apt install libtesseract-dev libleptonica-dev clang libegl-dev libxcb1-dev
+```
+
+```bash
+cargo build --release
+```
+
+**Windows** (not yet tested): install the libraries with [vcpkg](https://vcpkg.io). `tesseract-sys` finds
+them through `VCPKG_ROOT`.
+
+```bash
+vcpkg install tesseract:x64-windows-static-md
+```
+
+```bash
+cargo build --release
+```
+
+The build downloads the English and German OCR models (tessdata_fast 4.1.0, checked by SHA-256) and embeds
+them in the executable. To build offline, point `POKESIGHT_TESSDATA` at a folder that holds
+`eng.traineddata` and `deu.traineddata`.
+
+To build without OCR (names are then picked by hand with "Add Pokémon…"):
+
+```bash
+cargo build --release --no-default-features
+```
+
+## Trying the reader without the UI
+
+```bash
+cargo run --example scan -- platinum EN screenshot.png
+```
+
+Add `moves` at the end to read a fight menu instead of opponent names.
+
+## Layout
+
+| Module | What it does |
+| --- | --- |
+| `ruleset`, `game`, `resources` | Types, species, moves, learnsets and the per-game rules |
+| `matchup`, `catching` | Weaknesses, best moves, switch-ins, team coverage, catch advice |
+| `ocr` | Image preprocessing, HP bar detection, learned glyphs, Tesseract |
+| `battle` | Name matching, the battle scanner, the move reader and the background monitor |
+| `capture` | Screen capture (`xcap`) |
+| `settings`, `sprite`, `update` | Settings files, sprite cache and downloads, update check |
+| `ui` | The egui interface |
+
+## Tests
+
+```bash
+cargo test
+```

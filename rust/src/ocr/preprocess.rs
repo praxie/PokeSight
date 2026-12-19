@@ -415,7 +415,7 @@ pub(crate) mod tests {
         let black_rows: Vec<usize> =
             (0..first.height).filter(|&y| (0..first.width).any(|x| first.pixels[y * first.width + x] == BLACK)).collect();
         let letter_height = black_rows.last().unwrap() - black_rows.first().unwrap() + 1;
-        assert!(letter_height >= 15 && letter_height <= 25, "letter height {letter_height}");
+        assert!((15..=25).contains(&letter_height), "letter height {letter_height}");
         assert_eq!(first.pixels[0], WHITE, "padded with white");
     }
 

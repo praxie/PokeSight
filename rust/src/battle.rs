@@ -1116,11 +1116,10 @@ impl BattleMonitor {
                 let current = core.current.clone();
                 (core.listener)(&current);
                 let save = |glyphs: &Option<(Arc<GlyphFont>, PathBuf)>| {
-                    if let Some((font, file)) = glyphs {
-                        if let Err(e) = font.save(file) {
+                    if let Some((font, file)) = glyphs
+                        && let Err(e) = font.save(file) {
                             log::warn!("Cannot save learned letters to {}: {e}", file.display());
                         }
-                    }
                 };
                 let mut next_poll = Instant::now();
                 let mut next_save = Instant::now() + GLYPH_SAVE_INTERVAL;

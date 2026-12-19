@@ -2681,6 +2681,7 @@ name = "pokesight"
 version = "1.7.0"
 dependencies = [
  "eframe",
+ "egui",
  "egui_extras",
  "env_logger",
  "image",

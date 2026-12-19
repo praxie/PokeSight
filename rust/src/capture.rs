@@ -99,6 +99,14 @@ fn from_rgba(image: &image::RgbaImage) -> RgbImage {
     RgbImage::new(image.width() as usize, image.height() as usize, pixels)
 }
 
+/// The primary monitor, read when no area is selected; `None` if no monitor is found.
+pub fn primary_screen() -> Option<CaptureRegion> {
+    let monitors = xcap::Monitor::all().ok()?;
+    let monitor = monitors.iter().find(|m| m.is_primary().unwrap_or(false)).or(monitors.first())?;
+    let (x, y, w, h) = bounds(monitor).ok()?;
+    CaptureRegion::new(x, y, w, h).ok()
+}
+
 impl ScreenSource for DesktopScreen {
     /// The part of the region on each monitor, put together; parts outside every monitor stay black. With display
     /// scaling the monitor's screenshot can have more pixels than its desktop size: it is mapped back.

@@ -211,11 +211,10 @@ pub const NEWER_GAMES: [&str; 6] = [
 fn sources<'a>(enabled: &[&'a Rules], source: impl Fn(&'a Rules) -> Option<&'a str>) -> Vec<&'a str> {
     let mut result: Vec<&str> = Vec::new();
     for rules in enabled {
-        if let Some(s) = source(rules) {
-            if !result.contains(&s) {
+        if let Some(s) = source(rules)
+            && !result.contains(&s) {
                 result.push(s);
             }
-        }
     }
     result
 }
