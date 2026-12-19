@@ -27,7 +27,10 @@ public final class WindowState {
         }
         Rectangle2D bounds = new Rectangle2D(saved.x(), saved.y(), saved.width(), saved.height());
         List<Rectangle2D> screens = Screen.getScreens().stream().map(Screen::getVisualBounds).toList();
-        usable(bounds, screens).map(found -> clampSize(found, stage.getMinWidth(), stage.getMinHeight())).ifPresent(usable -> {
+        usable(bounds, screens)
+                .map(found -> clampSize(found, Math.max(stage.getMinWidth(), Theme.START_MIN_WIDTH),
+                        Math.max(stage.getMinHeight(), Theme.START_MIN_HEIGHT)))
+                .ifPresent(usable -> {
             stage.setX(usable.getMinX());
             stage.setY(usable.getMinY());
             stage.setWidth(usable.getWidth());

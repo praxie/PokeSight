@@ -114,6 +114,7 @@ public final class StartView extends BorderPane {
         Button start = new Button("Start");
         start.getStyleClass().addAll("primary", "start-button");
         start.setDefaultButton(true);
+        start.setMinHeight(Region.USE_PREF_SIZE);
         start.setOnAction(event -> submit(onStart));
 
         Label title = new Label("PokeSight");
@@ -125,8 +126,10 @@ public final class StartView extends BorderPane {
 
         VBox card = new VBox(heading, form, notes, start);
         card.getStyleClass().add("start-card");
+        card.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         VBox content = new VBox(card);
         content.getStyleClass().add("start-view");
+        content.setMinHeight(Region.USE_PREF_SIZE);
         content.setAlignment(Pos.CENTER);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
