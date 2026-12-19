@@ -67,6 +67,8 @@ pub struct SessionSettings {
     pub regions: Vec<CaptureRegion>,
     pub own_regions: Vec<CaptureRegion>,
     pub options: std::collections::BTreeMap<String, bool>,
+    /// No area was selected: the whole primary screen is read.
+    pub whole_screen: bool,
 }
 
 pub enum StartAction {
@@ -304,10 +306,11 @@ impl StartView {
             self.error = Some(e);
         }
         let mut regions: Vec<CaptureRegion> = [self.settings.single_area, self.settings.double_area].into_iter().flatten().collect();
-        if regions.is_empty() {
+        let whole_screen = regions.is_empty();
+        if whole_screen {
             regions.extend(crate::capture::primary_screen());
         }
         let own_regions = [self.settings.own_area, self.settings.own_double_area].into_iter().flatten().collect();
-        SessionSettings { options: app.options(&game.id), game, language: self.language, regions, own_regions }
+        SessionSettings { options: app.options(&game.id), game, language: self.language, regions, own_regions, whole_screen }
     }
 }

@@ -21,7 +21,7 @@ use super::widgets::{SearchOption, pokemon_options, search_field};
 use crate::battle::{
     BattleMonitor, BattleScanner, MonitorCore, NameMatcher, PokemonId, Preferred, ScannerOptions, State, Update,
 };
-use crate::capture::DesktopScreen;
+use crate::capture::{CaptureRegion, DesktopScreen, MaskedScreen, Masks};
 use crate::catching::{CatchAdvice, Pokedex};
 use crate::game::GameDefinition;
 use crate::matchup::{Evolution, MatchupCalculator, MovePool, Team};
@@ -68,6 +68,12 @@ pub struct BattleView {
     preview_message: Option<String>,
     preview_captures: Vec<RgbImage>,
     editor_requested: bool,
+    /// PokeSight's own window on the desktop, blacked out in every capture.
+    masks: Masks,
+    /// No area was selected, so the whole screen is read (slower, and other text can look like a name).
+    whole_screen: bool,
+    /// One caption per captured image, in the monitor's order: the opponents' areas, then the player's own.
+    capture_captions: Vec<String>,
 }
 
 impl BattleView {
@@ -84,8 +90,9 @@ impl BattleView {
         let updates: Arc<Mutex<VecDeque<Update>>> = Arc::default();
         let sink = updates.clone();
         let repaint = ctx.clone();
+        let masks: Masks = Arc::default();
         let mut core = MonitorCore::new(
-            Box::new(DesktopScreen),
+            Box::new(MaskedScreen::new(Box::new(DesktopScreen), masks.clone())),
             settings.regions.clone(),
             settings.own_regions.clone(),
             scanner,
@@ -142,6 +149,9 @@ impl BattleView {
             preview_message: None,
             preview_captures: Vec::new(),
             editor_requested: false,
+            masks,
+            whole_screen: settings.whole_screen,
+            capture_captions: capture_captions(&settings),
             game,
             language,
             ruleset,
@@ -293,6 +303,7 @@ impl BattleView {
 
     pub fn ui(&mut self, ui: &mut Ui, store: &SettingsStore) -> BattleAction {
         let ctx = ui.ctx().clone();
+        self.update_mask(&ctx);
         self.take_updates(store);
         let mut action = BattleAction::None;
         if self.borderless && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -307,6 +318,25 @@ impl BattleView {
             action = a;
         }
         action
+    }
+
+    /// Keeps the scanner from reading this window: its outer rectangle on the desktop, in the pixels capture areas
+    /// use (points times the scale, as the area selector maps them). Minimized or unknown: nothing is masked.
+    fn update_mask(&self, ctx: &egui::Context) {
+        let (rect, minimized) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().minimized.unwrap_or(false)));
+        let ppp = ctx.pixels_per_point();
+        let mask = rect.filter(|_| !minimized).and_then(|r| {
+            CaptureRegion::new(
+                (r.min.x * ppp).floor() as i32,
+                (r.min.y * ppp).floor() as i32,
+                (r.width() * ppp).ceil() as i32,
+                (r.height() * ppp).ceil() as i32,
+            )
+            .ok()
+        });
+        let mut masks = self.masks.lock().unwrap_or_else(|e| e.into_inner());
+        masks.clear();
+        masks.extend(mask);
     }
 
     fn header(&mut self, ui: &mut Ui) -> Option<BattleAction> {
@@ -435,6 +465,24 @@ impl BattleView {
             if response.drag_started() {
                 ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
             }
+        }
+        if self.whole_screen && !self.borderless {
+            egui::Frame::new()
+                .fill(theme::YELLOW.gamma_multiply(0.12))
+                .stroke(egui::Stroke::new(1.0, theme::YELLOW.gamma_multiply(0.6)))
+                .corner_radius(8)
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(
+                            "No area selected: the whole screen is read, which is slower and can take other text for \
+                             a name. Select the opponent's name box: Change game, then Select….",
+                        )
+                        .color(theme::YELLOW),
+                    );
+                });
+            ui.add_space(6.0);
         }
         if entries.is_empty() {
             ui.vertical_centered(|ui| {
@@ -576,8 +624,17 @@ impl BattleView {
                 if textures.is_empty() {
                     ui.label("Nothing captured yet: the first scan has not finished.");
                 }
-                ui.label(RichText::new("What the last scan captured, one image per area.").color(theme::MUTED));
-                for texture in textures {
+                ui.label(
+                    RichText::new(
+                        "What the last scan captured, one image per area. Black parts are PokeSight's own window, \
+                         which is never read: keep it off the game.",
+                    )
+                    .color(theme::MUTED),
+                );
+                for (i, texture) in textures.iter().enumerate() {
+                    if let Some(caption) = self.capture_captions.get(i) {
+                        ui.label(RichText::new(caption).strong());
+                    }
                     let size = texture.resolution_vec2();
                     let scale = (ui.available_width() / size.x).min(1.0);
                     ui.image((texture.id(), size * scale));
@@ -598,6 +655,15 @@ impl BattleView {
         }
         action
     }
+}
+
+/// "Opponent's area: 520 × 150 at (870, 70)", one per area in the order the monitor captures them.
+fn capture_captions(settings: &SessionSettings) -> Vec<String> {
+    let opponents = settings.regions.iter().map(|r| {
+        if settings.whole_screen { format!("Whole screen (no area selected): {r}") } else { format!("Opponents' area: {r}") }
+    });
+    let own = settings.own_regions.iter().map(|r| format!("Your area: {r}"));
+    opponents.chain(own).collect()
 }
 
 /// Writes the captures as PNG files into the data folder; the message says where.

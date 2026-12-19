@@ -63,6 +63,42 @@ pub trait ScreenSource: Send {
     fn capture(&mut self, region: &CaptureRegion) -> Result<RgbImage, String>;
 }
 
+/// Desktop areas that must not be read: PokeSight's own window, which shows Pokémon names itself. Shared between the
+/// interface, which keeps it up to date, and the scanner thread.
+pub type Masks = std::sync::Arc<std::sync::Mutex<Vec<CaptureRegion>>>;
+
+/// A screen source that blacks out the masked areas of every capture, so the scanner never reads PokeSight's own
+/// cards (with no area selected the whole screen is read, PokeSight included).
+pub struct MaskedScreen {
+    inner: Box<dyn ScreenSource>,
+    masks: Masks,
+}
+
+impl MaskedScreen {
+    pub fn new(inner: Box<dyn ScreenSource>, masks: Masks) -> MaskedScreen {
+        MaskedScreen { inner, masks }
+    }
+}
+
+impl ScreenSource for MaskedScreen {
+    fn capture(&mut self, region: &CaptureRegion) -> Result<RgbImage, String> {
+        let mut image = self.inner.capture(region)?;
+        let masks = self.masks.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        for mask in masks {
+            let left = mask.x.max(region.x) - region.x;
+            let top = mask.y.max(region.y) - region.y;
+            let right = (mask.x + mask.width).min(region.x + region.width) - region.x;
+            let bottom = (mask.y + mask.height).min(region.y + region.height) - region.y;
+            for y in top.max(0)..bottom.min(image.height as i32) {
+                for x in left.max(0)..right.min(image.width as i32) {
+                    image.set(x as usize, y as usize, 0);
+                }
+            }
+        }
+        Ok(image)
+    }
+}
+
 /// One monitor's place on the desktop and its screenshot, for the area selector.
 pub struct MonitorShot {
     pub x: i32,
@@ -156,5 +192,24 @@ mod tests {
     fn tiny_regions_are_rejected_when_read() {
         assert!(serde_yaml::from_str::<CaptureRegion>("{x: 0, y: 0, width: 10, height: 10}").is_err());
         assert!(serde_yaml::from_str::<CaptureRegion>("{x: 0, y: 0, width: 100, height: 40}").is_ok());
+    }
+
+    struct White;
+    impl ScreenSource for White {
+        fn capture(&mut self, region: &CaptureRegion) -> Result<RgbImage, String> {
+            Ok(RgbImage::filled(region.width as usize, region.height as usize, 0xFFFFFF))
+        }
+    }
+
+    #[test]
+    fn masked_areas_are_blacked_out() {
+        let masks: Masks = Default::default();
+        masks.lock().unwrap().push(CaptureRegion::new(150, 100, 40, 40).unwrap());
+        let mut screen = MaskedScreen::new(Box::new(White), masks);
+        let image = screen.capture(&CaptureRegion::new(100, 100, 64, 64).unwrap()).unwrap();
+        assert_eq!(image.get(49, 0), 0xFFFFFF);
+        assert_eq!(image.get(50, 0), 0);
+        assert_eq!(image.get(63, 39), 0);
+        assert_eq!(image.get(63, 40), 0xFFFFFF);
     }
 }

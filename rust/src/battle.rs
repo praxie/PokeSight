@@ -291,6 +291,40 @@ fn substitution_cost(a: u8, b: u8) -> u32 {
 // ---------------------------------------------------------------------------------------------------------------------
 // Battle scanner
 
+/// Images larger than this (more than a selected name area ever is) are read in tiles; see
+/// [`BattleScanner::scan_tiles`].
+const MAX_UNTILED_PIXELS: usize = 600_000;
+/// Tiles a whole screen is cut into across and down; neighbouring tiles overlap by half a tile.
+const TILES_ACROSS: usize = 3;
+const TILES_DOWN: usize = 4;
+/// Luminance range below which a tile holds no text (an empty desktop, PokeSight's blacked-out window).
+const MIN_TILE_CONTRAST: i32 = 40;
+
+/// Where the tiles of one side start: every half tile, the last one flush with the edge.
+fn tile_starts(length: usize, tile: usize) -> Vec<usize> {
+    if length <= tile {
+        return vec![0];
+    }
+    let step = (tile / 2).max(1);
+    let mut starts: Vec<usize> = (0..=length - tile).step_by(step).collect();
+    if *starts.last().unwrap() != length - tile {
+        starts.push(length - tile);
+    }
+    starts
+}
+
+/// Nearly one colour: nothing to read.
+fn is_plain(image: &RgbImage) -> bool {
+    let luminance = |p: u32| ((p >> 16 & 0xFF) * 299 + (p >> 8 & 0xFF) * 587 + (p & 0xFF) * 114) as i32 / 1000;
+    let (mut low, mut high) = (i32::MAX, i32::MIN);
+    for &p in image.pixels.iter().step_by(3) {
+        let l = luminance(p);
+        low = low.min(l);
+        high = high.max(l);
+    }
+    high - low < MIN_TILE_CONTRAST
+}
+
 /// Share of upper-case letters a word needs to count as a name in games that write names in capitals.
 const MIN_CAPITALS: f64 = 0.75;
 /// Characters OCR reads for a capital I at the start of a mixed-case name ("lgglybuff").
@@ -371,6 +405,39 @@ impl BattleScanner {
     /// `preferred`: names found more loosely (see [`NameMatcher::match_preferred`]): the player's team and its
     /// nicknames, when reading their own name boxes; none for the opponents.
     pub fn scan(&mut self, image: &RgbImage, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
+        if image.width * image.height > MAX_UNTILED_PIXELS {
+            return self.scan_tiles(image, preferred);
+        }
+        self.scan_area(image, preferred)
+    }
+
+    /// A whole screen in overlapping tiles: the text thresholds come from the colours of the image read, and a whole
+    /// desktop (other windows, PokeSight's own blacked-out window) has little to do with the colours of the game's
+    /// name box. Each name lies whole in some tile, because neighbouring tiles overlap by half. Tiles of one colour
+    /// are skipped.
+    fn scan_tiles(&mut self, image: &RgbImage, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
+        let tile_width = (image.width / TILES_ACROSS).max(1);
+        let tile_height = (image.height / TILES_DOWN).max(1);
+        let mut sightings: Vec<Sighting> = Vec::new();
+        for top in tile_starts(image.height, tile_height) {
+            for left in tile_starts(image.width, tile_width) {
+                let width = tile_width.min(image.width - left);
+                let height = tile_height.min(image.height - top);
+                let tile = image.sub_image(left, top, width, height);
+                if is_plain(&tile) {
+                    continue;
+                }
+                for sighting in self.scan_area(&tile, preferred)? {
+                    if !sightings.iter().any(|s| s.pokemon == sighting.pokemon) {
+                        sightings.push(sighting);
+                    }
+                }
+            }
+        }
+        Ok(sightings)
+    }
+
+    fn scan_area(&mut self, image: &RgbImage, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
         if !self.options.floating_names {
             return self.scan_boxes(image, &|_, _| true, preferred);
         }
@@ -1377,5 +1444,20 @@ mod tests {
         assert_eq!(matcher.match_name("lla de").map(|m| m.pokemon.species), None);
         assert_eq!(matcher.match_name("GALADE").map(|m| m.pokemon.species), Some(475));
         assert_eq!(matcher.match_name("GALLADE").map(|m| m.pokemon.species), Some(475));
+    }
+
+    #[test]
+    fn tiles_overlap_by_half_and_reach_the_edge() {
+        assert_eq!(tile_starts(100, 40), vec![0, 20, 40, 60]);
+        assert_eq!(tile_starts(30, 40), vec![0]);
+        assert_eq!(tile_starts(90, 40), vec![0, 20, 40, 50]);
+    }
+
+    #[test]
+    fn plain_tiles_are_skipped() {
+        assert!(is_plain(&RgbImage::filled(50, 20, 0)));
+        let mut image = RgbImage::filled(50, 20, 0xFFFFFF);
+        image.set(3, 0, 0);
+        assert!(!is_plain(&image));
     }
 }
