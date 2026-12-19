@@ -174,6 +174,21 @@ pub fn window(ctx: &egui::Context, open: &mut bool, store: &SettingsStore, displ
         ui.label(
             RichText::new(trf("Version {version}", &[("version", update::current_version())])).color(theme::MUTED).size(12.0),
         );
+        if let Some(times) = crate::startup::times() {
+            let seconds = |d: std::time::Duration| format!("{:.2}", d.as_secs_f64());
+            let text = match times.before_main {
+                Some(before) => trf(
+                    "Started in {total} s: Windows {windows} s, PokeSight {app} s",
+                    &[("total", &seconds(before + times.app)), ("windows", &seconds(before)), ("app", &seconds(times.app))],
+                ),
+                None => trf("Started in {app} s", &[("app", &seconds(times.app))]),
+            };
+            ui.label(RichText::new(text).color(theme::MUTED).size(12.0)).on_hover_text(tr(
+                "Windows: loading the program, which its virus scanner checks first; slow the first time after an \
+                 update. PokeSight: from then on until the window is shown. Time the virus scanner spends before the \
+                 program is created is not counted.",
+            ));
+        }
     });
     if app != before {
         *display = app.display;

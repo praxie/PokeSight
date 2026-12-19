@@ -310,6 +310,12 @@ const SPANISH_TEXTS: &[(&str, &str)] = &[
     ("Download failed", "Falló la descarga"),
     ("The download is damaged (size or checksum differ); try again later", "La descarga está dañada (no coincide el tamaño o la suma); inténtalo más tarde"),
     ("The download is bigger than announced", "La descarga es más grande de lo anunciado"),
+    ("Started in {total} s: Windows {windows} s, PokeSight {app} s", "Arrancó en {total} s: Windows {windows} s, PokeSight {app} s"),
+    ("Started in {app} s", "Arrancó en {app} s"),
+    (
+        "Windows: loading the program, which its virus scanner checks first; slow the first time after an update. PokeSight: from then on until the window is shown. Time the virus scanner spends before the program is created is not counted.",
+        "Windows: cargar el programa, que su antivirus revisa antes; es más lento la primera vez tras una actualización. PokeSight: desde ahí hasta que se ve la ventana. No cuenta el tiempo que el antivirus pasa antes de crear el programa.",
+    ),
 ];
 
 #[cfg(test)]

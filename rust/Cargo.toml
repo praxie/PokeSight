@@ -1,6 +1,6 @@
 [package]
 name = "pokesight"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Second-screen companion for Pokémon games: reads the opponents' names from the screen and shows their weaknesses"
@@ -34,6 +34,9 @@ egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 egui_extras = { version = "0.38", default-features = false }
 open = "5"
 tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [build-dependencies]
 sha2 = "0.10"

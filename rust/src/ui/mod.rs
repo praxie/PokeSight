@@ -90,6 +90,7 @@ impl PokeSightApp {
 impl eframe::App for PokeSightApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::startup::mark_shown();
         self.remember_window(&ctx);
         if let Some((kind, selector)) = &mut self.selecting {
             let kind = *kind;

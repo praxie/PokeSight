@@ -11,6 +11,7 @@ pub mod ocr;
 pub mod resources;
 pub mod ruleset;
 pub mod settings;
+pub mod startup;
 pub mod sprite;
 pub mod update;
 pub mod ui;
