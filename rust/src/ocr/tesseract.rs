@@ -12,6 +12,7 @@ use crate::ruleset::Language;
 
 const ENG: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tessdata/eng.traineddata"));
 const DEU: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tessdata/deu.traineddata"));
+const SPA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tessdata/spa.traineddata"));
 
 pub struct TesseractRecognizer {
     api: *mut TessBaseAPI,
@@ -27,6 +28,7 @@ impl TesseractRecognizer {
         let (model, bytes) = match language {
             Language::En => ("eng", ENG),
             Language::De => ("deu", DEU),
+            Language::Es => ("spa", SPA),
         };
         let data = tempfile::Builder::new().prefix("pokesight-tessdata").tempdir().map_err(|e| e.to_string())?;
         std::fs::write(data.path().join(format!("{model}.traineddata")), bytes).map_err(|e| e.to_string())?;

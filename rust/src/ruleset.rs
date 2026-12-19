@@ -16,15 +16,20 @@ pub enum Language {
     En,
     #[serde(rename = "DE")]
     De,
+    /// Spanish: not in the game data shared with the Java version; added when a game is loaded, see
+    /// [`Ruleset::with_spanish_names`].
+    #[serde(rename = "ES")]
+    Es,
 }
 
 impl Language {
-    pub const ALL: [Language; 2] = [Language::En, Language::De];
+    pub const ALL: [Language; 3] = [Language::En, Language::De, Language::Es];
 
     pub fn display_name(self) -> &'static str {
         match self {
             Language::En => "English",
             Language::De => "Deutsch",
+            Language::Es => "Español",
         }
     }
 
@@ -33,7 +38,54 @@ impl Language {
         match self {
             Language::En => "eng",
             Language::De => "deu",
+            Language::Es => "spa",
         }
+    }
+}
+
+/// Spanish names by English name (`data/names-es.yaml`, generated from PokeAPI by
+/// `tools/generate-spanish-names.py`). Only names that differ are listed.
+#[derive(Debug, Default, Deserialize)]
+struct SpanishNames {
+    species: BTreeMap<String, String>,
+    moves: BTreeMap<String, String>,
+    types: BTreeMap<String, String>,
+    /// "Alolan" -> "Alola": "Alolan Rattata" is "Rattata de Alola".
+    regions: BTreeMap<String, String>,
+}
+
+fn spanish_names() -> &'static SpanishNames {
+    static NAMES: std::sync::OnceLock<SpanishNames> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        serde_yaml::from_str(include_str!("../data/names-es.yaml")).expect("data/names-es.yaml is valid")
+    })
+}
+
+impl SpanishNames {
+    fn species(&self, english: &str) -> String {
+        if let Some(spanish) = self.species.get(english) {
+            return spanish.clone();
+        }
+        for (adjective, region) in &self.regions {
+            if let Some(base) = english.strip_prefix(adjective).and_then(|rest| rest.strip_prefix(' ')) {
+                return format!("{} de {region}", self.species(base));
+            }
+        }
+        english.to_string()
+    }
+
+    fn lookup(map: &BTreeMap<String, String>, english: &str) -> String {
+        map.get(english).cloned().unwrap_or_else(|| english.to_string())
+    }
+}
+
+/// Adds the Spanish name, from the English one, where there is none yet.
+fn add_spanish(names: &mut Names, translate: impl Fn(&str) -> String) {
+    if names.contains_key(&Language::Es) {
+        return;
+    }
+    if let Some(english) = names.get(&Language::En).cloned() {
+        names.insert(Language::Es, translate(&english));
     }
 }
 
@@ -293,6 +345,25 @@ pub struct Ruleset {
 }
 
 impl Ruleset {
+    /// Gives every Pokémon, form, move and type its Spanish name, matched by English name. ROM hacks' own (or renamed)
+    /// Pokémon and moves have no Spanish name and keep their English one, which is what such a hack shows anyway.
+    pub fn with_spanish_names(mut self) -> Ruleset {
+        let es = spanish_names();
+        for species in self.species.values_mut() {
+            add_spanish(&mut species.base.name, |n| es.species(n));
+            for form in species.forms.values_mut() {
+                add_spanish(&mut form.name, |n| es.species(n));
+            }
+        }
+        for m in self.moves.values_mut() {
+            add_spanish(&mut m.name, |n| SpanishNames::lookup(&es.moves, n));
+        }
+        for names in self.type_chart.names.values_mut() {
+            add_spanish(names, |n| SpanishNames::lookup(&es.types, n));
+        }
+        self
+    }
+
     pub fn find_species(&self, id: u32) -> Option<&Species> {
         self.species.get(&id)
     }
@@ -684,5 +755,18 @@ pub(crate) mod tests {
         let ways = bulbasaur.ways();
         assert_eq!(ways[0].1[0].method, Method::Level);
         assert_eq!(learnsets.machine(89), Some("TM26"));
+    }
+
+    #[test]
+    fn spanish_names_come_from_the_english_ones() {
+        let ruleset = Ruleset::load("gen7").unwrap().with_spanish_names();
+        let rattata = ruleset.find_species(19).unwrap();
+        assert_eq!(rattata.name(Language::Es), "Rattata");
+        assert_eq!(rattata.form(1).name(Language::Es), "Rattata de Alola");
+        assert_eq!(ruleset.find_species(772).unwrap().name(Language::Es), "Código Cero");
+        assert_eq!(ruleset.find_move(33).unwrap().name(Language::Es), "Placaje");
+        assert_eq!(ruleset.find_move(57).unwrap().name(Language::Es), "Surf");
+        assert_eq!(ruleset.type_chart.name(PokemonType::Psychic, Language::Es), "Psíquico");
+        assert_eq!(ruleset.type_chart.name(PokemonType::Psychic, Language::De), "Psycho");
     }
 }

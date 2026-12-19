@@ -1,11 +1,11 @@
 [package]
 name = "pokesight"
-version = "1.7.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Second-screen companion for Pokémon games: reads the opponents' names from the screen and shows their weaknesses"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/AlexanderLorbach/PokeSight"
+repository = "https://github.com/praxie/pokesight"
 default-run = "pokesight"
 
 [features]
@@ -35,6 +35,7 @@ tempfile = "3"
 
 [build-dependencies]
 sha2 = "0.10"
+embed-resource = "3"
 
 [dev-dependencies]
 

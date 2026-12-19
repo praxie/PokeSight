@@ -1,5 +1,5 @@
 //! Reads a screenshot the way the battle monitor does and prints what it finds:
-//! `cargo run --example scan -- <game id> <EN|DE> <image.png> [moves]`.
+//! `cargo run --example scan -- <game id> <EN|DE|ES> <image.png> [moves]`.
 
 use std::sync::Arc;
 
@@ -11,10 +11,11 @@ use pokesight::ruleset::Language;
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [game_id, language, file, rest @ ..] = &args[..] else {
-        return Err("usage: scan <game id> <EN|DE> <image.png> [moves]".into());
+        return Err("usage: scan <game id> <EN|DE|ES> <image.png> [moves]".into());
     };
     let language = match language.as_str() {
         "DE" | "de" => Language::De,
+        "ES" | "es" => Language::Es,
         _ => Language::En,
     };
     let game = load_catalog()?.into_iter().find(|g| g.id == *game_id).ok_or(format!("unknown game {game_id}"))?;

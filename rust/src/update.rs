@@ -6,7 +6,20 @@ use std::time::Duration;
 
 use regex::Regex;
 
-pub const LATEST_RELEASE: &str = "https://api.github.com/repos/AlexanderLorbach/PokeSight/releases/latest";
+/// The repository this version is released from (`repository` in Cargo.toml): its latest GitHub release is checked.
+/// The Java original's releases have their own version numbers and are not this app's.
+pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// The GitHub API address of the latest release of [`REPOSITORY`].
+pub fn latest_release_url() -> Option<String> {
+    let path = REPOSITORY.strip_prefix("https://github.com/")?.trim_end_matches('/');
+    let mut parts = path.split('/');
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some(format!("https://api.github.com/repos/{owner}/{repo}/releases/latest"))
+}
 
 /// A release on GitHub: its version ("1.3.0") and its page with the download.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,8 +44,9 @@ pub fn newer_than(current: &str) -> Option<Release> {
         .user_agent(crate::sprite::USER_AGENT)
         .build()
         .into();
+    let url = latest_release_url()?;
     let result = agent
-        .get(LATEST_RELEASE)
+        .get(&url)
         .header("Accept", "application/vnd.github+json")
         .call()
         .and_then(|mut response| response.body_mut().read_to_string());
@@ -88,5 +102,13 @@ mod tests {
         assert!(!is_newer("1.7.0", "1.7.0"));
         assert!(!is_newer("1.6.9", "1.7.0"));
         assert!(!is_newer("x", "1.7.0"));
+    }
+
+    #[test]
+    fn checks_the_releases_of_this_repository() {
+        assert_eq!(
+            latest_release_url().as_deref(),
+            Some("https://api.github.com/repos/praxie/pokesight/releases/latest")
+        );
     }
 }

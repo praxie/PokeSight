@@ -171,7 +171,7 @@ impl GameDefinition {
         for source in sources(&enabled, |r| r.species_from.as_deref()) {
             ruleset = ruleset.with_species_from(&loader(source)?)?;
         }
-        Ok(ruleset)
+        Ok(ruleset.with_spanish_names())
     }
 
     /// Which moves the game's Pokémon learn: its own learnsets, plus those of newer games when an option brings their
