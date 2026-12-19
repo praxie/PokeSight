@@ -1,8 +1,8 @@
 # The Rust version: tests on Linux, then the Windows build (cross-compiled by rust/tools/build-windows.sh), kept as
-# a downloadable artifact of the run. A tag rust-vX.Y.Z also publishes it as a GitHub release and on the
-# windows-build branch, which the installed apps update themselves from. Start a release with an annotated tag; its
-# first line becomes the title, the rest the notes (also shown in the app as what's new):
-#   git tag -a rust-v2.0.0 -m "Title" -m "Notes" && git push origin rust-v2.0.0
+# a downloadable artifact of the run. A new version is published as a GitHub release and on the windows-build branch,
+# which the installed apps update themselves from. To release: raise `version` in rust/Cargo.toml, write what's new
+# in rust/release-notes.md (shown in the app too) and push to main; the run tags it rust-vX.Y.Z. A pushed annotated
+# tag rust-vX.Y.Z releases as well, with the tag message as title and notes.
 # (Plain v* tags release the Java version, see release.yml.)
 name: Rust
 
@@ -46,7 +46,7 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # publish the release for rust-v* tags
+      contents: write # publish releases and the windows-build branch
     steps:
       - uses: actions/checkout@v7
 
@@ -66,14 +66,30 @@ jobs:
           path: ~/windows-deps/prefix
           key: windows-deps-${{ hashFiles('rust/tools/build-windows.sh') }}
 
-      - name: Read the tag message
-        if: startsWith(github.ref, 'refs/tags/rust-v')
-        id: tag
+      # A release is made for a rust-v* tag, or on main when rust/Cargo.toml has a version with no rust-v tag yet: the
+      # notes then come from rust/release-notes.md.
+      - name: Decide whether to release
+        id: release
         run: |
-          # checkout does not keep the annotated tag object; fetch it to read its message
-          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > release-notes.md
-          echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+          release=false tag= title=
+          if [[ "$GITHUB_REF" == refs/tags/rust-v* ]]; then
+            # checkout does not keep the annotated tag object; fetch it to read its message
+            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > release-notes.md
+            tag="$GITHUB_REF_NAME"
+            title="$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")"
+            release=true
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)"
+            tag="rust-v$version"
+            if [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+              cp rust/release-notes.md release-notes.md
+              title="PokeSight $version"
+              release=true
+            fi
+          fi
+          echo "Release: $release $tag"
+          { echo "release=$release"; echo "tag=$tag"; echo "title=$title"; } >> "$GITHUB_OUTPUT"
 
       - name: Build PokeSight.exe
         run: |
@@ -86,15 +102,19 @@ jobs:
           path: rust/dist/PokeSight-win.zip
 
       - uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/rust-v')
+        if: steps.release.outputs.release == 'true'
         with:
-          name: ${{ steps.tag.outputs.title }}
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.release.outputs.title }}
           body_path: release-notes.md
           files: rust/dist/PokeSight-win.zip
 
       # The installed apps update themselves from this branch (rust/src/update.rs): it holds only the latest build.
       - name: Publish the update on the windows-build branch
-        if: startsWith(github.ref, 'refs/tags/rust-v')
+        if: steps.release.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           mkdir publish
           cp rust/dist/PokeSight-win.zip rust/dist/PokeSight.exe rust/dist/latest.json rust/tools/windows-build-README.md publish/
@@ -103,5 +123,5 @@ jobs:
           git init -q -b windows-build
           git add .
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-            commit -qm "PokeSight $GITHUB_REF_NAME"
+            commit -qm "PokeSight $TAG"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" windows-build

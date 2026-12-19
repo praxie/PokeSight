@@ -71,17 +71,20 @@ cargo build --release --no-default-features
 ## Automatic builds and releases
 
 `.github/workflows/rust.yml` runs the tests and builds `PokeSight-win.zip` on every push that changes the Rust
-version; the zip is a downloadable artifact of the run. A tag `rust-vX.Y.Z` also publishes it as a GitHub
-release (first line of the tag message: the title; the rest: the notes) and replaces the `windows-build` branch
-with `PokeSight.exe`, `PokeSight-win.zip` and `latest.json`, which the installed apps update from. Set the same
-version in `Cargo.toml` first: the apps only take a higher version.
+version; the zip is a downloadable artifact of the run.
+
+To release a new version:
+
+1. Raise `version` in `Cargo.toml` (the apps only take a higher version).
+2. Write what's new in `release-notes.md`; the apps show it when they offer the update.
+3. Push to `main`.
+
+The run on `main` sees a version without a `rust-vX.Y.Z` tag, creates the tag and a GitHub release with the zip,
+and replaces the `windows-build` branch with `PokeSight.exe`, `PokeSight-win.zip` and `latest.json`, which the
+installed apps update from. Pushing an annotated tag `rust-vX.Y.Z` releases too (title and notes from its message).
 
 Without Actions, `tools/build-windows.sh` writes the same three files to `dist/` (`POKESIGHT_NOTES` sets the notes);
 put them on the `windows-build` branch by hand.
-
-```bash
-git tag -a rust-v2.1.0 -m "PokeSight 2.1.0" -m "What changed" && git push origin rust-v2.1.0
-```
 
 ## Trying the reader without the UI
 
