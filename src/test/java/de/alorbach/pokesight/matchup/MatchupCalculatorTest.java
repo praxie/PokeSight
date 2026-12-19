@@ -72,6 +72,20 @@ class MatchupCalculatorTest {
     }
 
     @Test
+    void includesBaseStatsAndTotal() {
+        EnemyAnalysis gengar = analyze(94, 0, Language.EN);
+        assertThat(gengar.stats()).containsExactly(60, 65, 60, 130, 75, 110);
+        assertThat(gengar.stat(de.alorbach.pokesight.ruleset.Species.Stat.HP)).isEqualTo(60);
+        assertThat(gengar.stat(de.alorbach.pokesight.ruleset.Species.Stat.SPECIAL_ATTACK)).isEqualTo(130);
+        assertThat(gengar.stat(de.alorbach.pokesight.ruleset.Species.Stat.SPEED)).isEqualTo(110);
+        assertThat(gengar.baseStatTotal()).isEqualTo(500);
+
+        EnemyAnalysis sandyWormadam = analyze(413, 1, Language.EN);
+        assertThat(sandyWormadam.stats()).containsExactly(60, 79, 105, 59, 85, 36);
+        assertThat(sandyWormadam.baseStatTotal()).isEqualTo(424);
+    }
+
+    @Test
     void ranksTheTeamsMovesByPowerEffectivenessStabAndStats() {
         List<MoveOption> vsGyarados = analyze(130, 0, Language.EN).bestMoves();
 

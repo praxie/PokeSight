@@ -652,6 +652,74 @@
     -fx-border-color: ps-pokedex-red;
 }
 
+/* Opponent base stats (2×3 compact grid with colour-coded bars). */
+.base-stats {
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+    -fx-background-radius: 10;
+    -fx-padding: 8 10;
+}
+
+.stats-header {
+    -fx-alignment: center-left;
+}
+
+.stat-total {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: ps-text-muted;
+}
+
+.stats-grid {
+    -fx-hgap: 14;
+    -fx-vgap: 5;
+}
+
+.stat-row {
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+
+.stat-label {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: ps-text-muted;
+    -fx-min-width: 28;
+}
+
+.stat-value {
+    -fx-font-family: "Fredoka SemiBold";
+    -fx-font-size: 12px;
+    -fx-min-width: 26;
+    -fx-alignment: center-right;
+}
+
+.stat-bar-track {
+    -fx-background-color: ps-surface-3;
+    -fx-background-radius: 4;
+    -fx-min-height: 7;
+    -fx-pref-height: 7;
+    -fx-max-height: 7;
+}
+
+.stat-bar-fill {
+    -fx-background-radius: 4;
+    -fx-min-height: 7;
+    -fx-pref-height: 7;
+    -fx-max-height: 7;
+}
+
+.stat-value.stat-low       { -fx-text-fill: #e05555; }
+.stat-value.stat-below     { -fx-text-fill: #f0812a; }
+.stat-value.stat-avg       { -fx-text-fill: #f2c94c; }
+.stat-value.stat-high      { -fx-text-fill: ps-good; }
+.stat-value.stat-very-high { -fx-text-fill: #3fd8ff; }
+
+.stat-bar-fill.stat-low       { -fx-background-color: #e05555; }
+.stat-bar-fill.stat-below     { -fx-background-color: #f0812a; }
+.stat-bar-fill.stat-avg       { -fx-background-color: #f2c94c; }
+.stat-bar-fill.stat-high      { -fx-background-color: ps-good; }
+.stat-bar-fill.stat-very-high { -fx-background-color: #3fd8ff; }
+
 .action-label {
     -fx-text-fill: ps-text-muted;
     -fx-padding: 0 0 0 8;

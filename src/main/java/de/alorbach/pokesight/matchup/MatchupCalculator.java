@@ -57,7 +57,7 @@ public final class MatchupCalculator {
             }
             List<MoveOption> moves = rankMoves(team, form, types);
             return new EnemyAnalysis(form.name(language), types, tera != null, defensiveMatchup(types), moves,
-                    switchIns(team, form, threats, moves));
+                    switchIns(team, form, threats, moves), form.stats());
         });
     }
 

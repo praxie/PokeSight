@@ -9,6 +9,7 @@ import de.alorbach.pokesight.ruleset.Language;
 import de.alorbach.pokesight.ruleset.Move;
 import de.alorbach.pokesight.ruleset.PokemonType;
 import de.alorbach.pokesight.ruleset.Ruleset;
+import de.alorbach.pokesight.ruleset.Species.Stat;
 import de.alorbach.pokesight.ruleset.TypeChart;
 import javafx.geometry.HPos;
 import javafx.geometry.Pos;
@@ -62,6 +63,7 @@ final class PokemonCard extends VBox {
     private static final double MINI_SPRITE_SIZE = 28;
     private static final int BEST_MOVES_SHOWN = 3;
     private static final int SWITCH_INS_SHOWN = 3;
+    private static final double STAT_BAR_SCALE = 180.0;
     /** Style class of the TYPE column of Your best moves, which a narrow card hides. */
     private static final String BEST_MOVE_TYPE = "best-move-type";
 
@@ -150,6 +152,7 @@ final class PokemonCard extends VBox {
                 getChildren().add(hint);
             }
             getChildren().addAll(sections(enemy.matchup(), chart, language));
+            getChildren().add(baseStats(enemy));
         });
     }
 
@@ -475,6 +478,87 @@ final class PokemonCard extends VBox {
             });
         }
         return warnings;
+    }
+
+    private static VBox baseStats(EnemyAnalysis enemy) {
+        Label title = styled(new Label("BASE STATS"), "section-title");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label total = styled(new Label("BST " + enemy.baseStatTotal()), "stat-total");
+        total.setTooltip(new Tooltip("Base Stat Total (sum of all six base stats)"));
+        total.setMinWidth(Region.USE_PREF_SIZE);
+        HBox header = new HBox(title, spacer, total);
+        header.getStyleClass().add("stats-header");
+
+        GridPane grid = new GridPane();
+        grid.getStyleClass().add("stats-grid");
+        for (int col = 0; col < 2; col++) {
+            ColumnConstraints constraints = new ColumnConstraints();
+            constraints.setPercentWidth(50);
+            constraints.setHgrow(Priority.ALWAYS);
+            constraints.setFillWidth(true);
+            grid.getColumnConstraints().add(constraints);
+        }
+        grid.add(statCell("HP", "HP", enemy.stat(Stat.HP)), 0, 0);
+        grid.add(statCell("SPE", "Speed", enemy.stat(Stat.SPEED)), 1, 0);
+        grid.add(statCell("ATK", "Attack", enemy.stat(Stat.ATTACK)), 0, 1);
+        grid.add(statCell("SPA", "Sp. Atk", enemy.stat(Stat.SPECIAL_ATTACK)), 1, 1);
+        grid.add(statCell("DEF", "Defense", enemy.stat(Stat.DEFENSE)), 0, 2);
+        grid.add(statCell("SPD", "Sp. Def", enemy.stat(Stat.SPECIAL_DEFENSE)), 1, 2);
+
+        VBox section = new VBox(header, grid);
+        section.getStyleClass().addAll("matchup-section", "base-stats");
+        return section;
+    }
+
+    private static HBox statCell(String shortLabel, String fullName, int value) {
+        String tier = statTier(value);
+        Tooltip tooltip = new Tooltip(fullName + ": " + value);
+        tooltip.setShowDelay(Duration.millis(150));
+
+        Label name = styled(new Label(shortLabel), "stat-label");
+        name.setMinWidth(Region.USE_PREF_SIZE);
+        name.setTooltip(tooltip);
+
+        Label number = styled(new Label(String.valueOf(value)), "stat-value", tier);
+        number.setMinWidth(Region.USE_PREF_SIZE);
+        number.setTooltip(tooltip);
+
+        StackPane track = new StackPane();
+        track.getStyleClass().add("stat-bar-track");
+        track.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(track, Priority.ALWAYS);
+        track.setMinWidth(48);
+        track.setPrefWidth(72);
+
+        Region fill = new Region();
+        fill.getStyleClass().addAll("stat-bar-fill", tier);
+        fill.setMinWidth(0);
+        fill.setMaxWidth(Region.USE_PREF_SIZE);
+        double ratio = Math.min(1.0, value / STAT_BAR_SCALE);
+        fill.prefWidthProperty().bind(track.widthProperty().multiply(ratio));
+        track.getChildren().add(fill);
+        Tooltip.install(track, tooltip);
+
+        HBox row = new HBox(name, number, track);
+        row.getStyleClass().add("stat-row");
+        return row;
+    }
+
+    static String statTier(int value) {
+        if (value < 50) {
+            return "stat-low";
+        }
+        if (value < 75) {
+            return "stat-below";
+        }
+        if (value < 100) {
+            return "stat-avg";
+        }
+        if (value < 125) {
+            return "stat-high";
+        }
+        return "stat-very-high";
     }
 
     private static Label columnHeader(String text, String explanation) {

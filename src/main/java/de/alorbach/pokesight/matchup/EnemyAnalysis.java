@@ -2,6 +2,7 @@ package de.alorbach.pokesight.matchup;
 
 import de.alorbach.pokesight.battle.PokemonId;
 import de.alorbach.pokesight.ruleset.PokemonType;
+import de.alorbach.pokesight.ruleset.Species.Stat;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -19,9 +20,10 @@ import java.util.Optional;
  * @param bestMoves the team's moves against it, strongest first; empty without a team
  * @param switchIns every team member against it, best switch-in first (see {@link SwitchIn#rating}); empty without a
  *                  team
+ * @param stats     base stats in the order of {@link Stat}
  */
 public record EnemyAnalysis(String name, List<PokemonType> types, boolean tera, Matchup matchup,
-                            List<MoveOption> bestMoves, List<SwitchIn> switchIns) {
+                            List<MoveOption> bestMoves, List<SwitchIn> switchIns, List<Integer> stats) {
 
     /** From this multiplier on, a Pokémon on the field is warned to switch out. */
     public static final double DANGER = 2;
@@ -32,6 +34,15 @@ public record EnemyAnalysis(String name, List<PokemonType> types, boolean tera, 
         types = List.copyOf(types);
         bestMoves = List.copyOf(bestMoves);
         switchIns = List.copyOf(switchIns);
+        stats = List.copyOf(stats);
+    }
+
+    public int stat(Stat stat) {
+        return stats.get(stat.ordinal());
+    }
+
+    public int baseStatTotal() {
+        return stats.stream().mapToInt(Integer::intValue).sum();
     }
 
     /** How this team member fares against it; empty if it is not in the team (or unknown to the ruleset). */
