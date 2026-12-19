@@ -1,5 +1,14 @@
 # PokeSight
 
+## Descargar (Windows)
+
+1. Descarga **[PokeSight-win.zip](https://github.com/praxie/pokesight/raw/windows-build/PokeSight-win.zip)**.
+2. Descomprímelo en una carpeta tuya (Escritorio o Documentos; no en "Archivos de programa").
+3. Abre `PokeSight.exe`. Si Windows avisa "Windows protegió su PC": "Más información" → "Ejecutar de todas formas".
+
+No hace falta instalar nada, y a partir de ahí **se actualiza sola**. Es la versión en Rust, en
+[`rust/`](rust/README.md); la versión Java original sigue en `src/`.
+
 > **About this project and AI:** PokeSight was coded entirely by an AI coding assistant (Claude Code); I directed it,
 > tested the app and decided what to build. I did this on purpose, to see how a fully AI-coded app compares with an
 > app I develop myself from scratch. **Result:** for a simple app like this it works surprisingly well, and it was
