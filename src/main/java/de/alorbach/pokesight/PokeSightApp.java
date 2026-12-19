@@ -63,11 +63,28 @@ public final class PokeSightApp extends Application {
         stage.setTitle("PokeSight");
         Theme.decorate(stage);
         stage.setScene(scene);
-        stage.setMinWidth(Theme.MIN_WIDTH);
-        stage.setMinHeight(Theme.MIN_HEIGHT);
         WindowState.restore(stage, store);
+        stage.widthProperty().addListener((obs, old, width) -> {
+            if (stage.isShowing() && !stage.isMaximized() && !stage.isIconified() && width.doubleValue() < stage.getMinWidth()) {
+                Platform.runLater(() -> {
+                    if (stage.getWidth() < stage.getMinWidth()) {
+                        stage.setWidth(stage.getMinWidth());
+                    }
+                });
+            }
+        });
+        stage.heightProperty().addListener((obs, old, height) -> {
+            if (stage.isShowing() && !stage.isMaximized() && !stage.isIconified() && height.doubleValue() < stage.getMinHeight()) {
+                Platform.runLater(() -> {
+                    if (stage.getHeight() < stage.getMinHeight()) {
+                        stage.setHeight(stage.getMinHeight());
+                    }
+                });
+            }
+        });
         showStartView();
         stage.show();
+        applyMinSize(Theme.START_MIN_WIDTH, Theme.START_MIN_HEIGHT);
         if (store.app().checksForUpdates()) {
             UpdateCheck.currentVersion().ifPresent(current -> UpdateCheck.newerThan(current)
                     .thenAccept(release -> release.ifPresent(found -> Platform.runLater(() -> {
@@ -83,6 +100,19 @@ public final class PokeSightApp extends Application {
         }
     }
 
+    private void applyMinSize(double minWidth, double minHeight) {
+        stage.setMinWidth(minWidth);
+        stage.setMinHeight(minHeight);
+        if (stage.isShowing() && !stage.isMaximized() && !stage.isIconified()) {
+            if (stage.getWidth() < minWidth) {
+                stage.setWidth(minWidth);
+            }
+            if (stage.getHeight() < minHeight) {
+                stage.setHeight(minHeight);
+            }
+        }
+    }
+
     private void showStartView() {
         closeSession();
         List<GameDefinition> games;
@@ -94,15 +124,8 @@ public final class PokeSightApp extends Application {
             return;
         }
         startView = new StartView(games, store, this::startSession);
-        stage.setMinWidth(Theme.MIN_WIDTH);
-        stage.setMinHeight(Theme.MIN_HEIGHT);
         if (stage.isShowing()) {
-            if (stage.getWidth() < Theme.MIN_WIDTH) {
-                stage.setWidth(Theme.MIN_WIDTH);
-            }
-            if (stage.getHeight() < Theme.MIN_HEIGHT) {
-                stage.setHeight(Theme.MIN_HEIGHT);
-            }
+            applyMinSize(Theme.START_MIN_WIDTH, Theme.START_MIN_HEIGHT);
         }
         stage.getScene().setRoot(startView);
         showUpdate();
@@ -144,6 +167,7 @@ public final class PokeSightApp extends Application {
             saver.scheduleWithFixedDelay(session::saveGlyphs, GLYPH_SAVE_INTERVAL.toSeconds(), GLYPH_SAVE_INTERVAL.toSeconds(),
                     TimeUnit.SECONDS);
             stage.getScene().setRoot(view);
+            applyMinSize(Theme.MIN_WIDTH, Theme.MIN_HEIGHT);
             monitor.start(SCAN_INTERVAL);
         } catch (IOException | AWTException | RuntimeException e) {
             if (recognizer != null) {

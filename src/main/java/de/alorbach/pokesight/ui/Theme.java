@@ -26,6 +26,8 @@ public final class Theme {
     /** Default size of the main window and the team editor; every view is laid out to fill it. */
     public static final double DEFAULT_WIDTH = 855;
     public static final double DEFAULT_HEIGHT = 640;
+    public static final double START_MIN_WIDTH = 680;
+    public static final double START_MIN_HEIGHT = 640;
     public static final double MIN_WIDTH = 520;
     public static final double MIN_HEIGHT = 420;
     public static final double BORDERLESS_MIN_WIDTH = 300;
