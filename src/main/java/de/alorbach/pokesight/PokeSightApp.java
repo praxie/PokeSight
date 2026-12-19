@@ -63,6 +63,8 @@ public final class PokeSightApp extends Application {
         stage.setTitle("PokeSight");
         Theme.decorate(stage);
         stage.setScene(scene);
+        stage.setMinWidth(Theme.MIN_WIDTH);
+        stage.setMinHeight(Theme.MIN_HEIGHT);
         WindowState.restore(stage, store);
         showStartView();
         stage.show();
@@ -92,6 +94,16 @@ public final class PokeSightApp extends Application {
             return;
         }
         startView = new StartView(games, store, this::startSession);
+        stage.setMinWidth(Theme.MIN_WIDTH);
+        stage.setMinHeight(Theme.MIN_HEIGHT);
+        if (stage.isShowing()) {
+            if (stage.getWidth() < Theme.MIN_WIDTH) {
+                stage.setWidth(Theme.MIN_WIDTH);
+            }
+            if (stage.getHeight() < Theme.MIN_HEIGHT) {
+                stage.setHeight(Theme.MIN_HEIGHT);
+            }
+        }
         stage.getScene().setRoot(startView);
         showUpdate();
     }

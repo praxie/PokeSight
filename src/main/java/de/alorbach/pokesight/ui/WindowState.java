@@ -27,7 +27,7 @@ public final class WindowState {
         }
         Rectangle2D bounds = new Rectangle2D(saved.x(), saved.y(), saved.width(), saved.height());
         List<Rectangle2D> screens = Screen.getScreens().stream().map(Screen::getVisualBounds).toList();
-        usable(bounds, screens).ifPresent(usable -> {
+        usable(bounds, screens).map(found -> clampSize(found, stage.getMinWidth(), stage.getMinHeight())).ifPresent(usable -> {
             stage.setX(usable.getMinX());
             stage.setY(usable.getMinY());
             stage.setWidth(usable.getWidth());
@@ -48,6 +48,12 @@ public final class WindowState {
             bounds = new AppSettings.WindowBounds(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight(), false);
         }
         store.saveApp(settings.withWindow(bounds));
+    }
+
+    static Rectangle2D clampSize(Rectangle2D bounds, double minWidth, double minHeight) {
+        double width = Math.max(bounds.getWidth(), minWidth);
+        double height = Math.max(bounds.getHeight(), minHeight);
+        return new Rectangle2D(bounds.getMinX(), bounds.getMinY(), width, height);
     }
 
     /** The saved bounds if enough of them lies on one of the screens, so the window can be grabbed and moved. */

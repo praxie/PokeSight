@@ -19,6 +19,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
@@ -127,8 +128,11 @@ public final class StartView extends BorderPane {
         VBox content = new VBox(card);
         content.getStyleClass().add("start-view");
         content.setAlignment(Pos.CENTER);
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
         setTop(TitleBar.of("PokeSight", null));
-        setCenter(content);
+        setCenter(scroll);
     }
 
     private static Label formLabel(String text) {

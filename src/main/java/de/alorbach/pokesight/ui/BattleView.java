@@ -28,6 +28,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -66,6 +67,8 @@ public final class BattleView extends BorderPane {
     private static final int COLUMNS = 2;
     /** Room for "Add Pokémon…" at the default window width with both "Out" choices shown. */
     private static final double ADD_FIELD_MIN_WIDTH = 110;
+    private static final double STATUS_HIDE_WIDTH = 740;
+    private static final double TITLE_HIDE_WIDTH = 600;
 
     private final MatchupCalculator calculator;
     private final Language language;
@@ -124,6 +127,7 @@ public final class BattleView extends BorderPane {
 
         top = new VBox(header(onBack), actionBar());
         setTop(top);
+        widthProperty().addListener((obs, old, width) -> fitHeader(width.doubleValue()));
         cards.getStyleClass().add("cards");
         cardsScroll.setFitToWidth(true);
         cardsScroll.setFitToHeight(true); // short cards are stretched to the bottom; taller content scrolls
@@ -162,7 +166,19 @@ public final class BattleView extends BorderPane {
         return TitleBar.of("PokeSight", null, status, alwaysOnTop, borderless, back);
     }
 
-    private HBox actionBar() {
+    private void fitHeader(double width) {
+        boolean showStatus = width >= STATUS_HIDE_WIDTH;
+        status.setVisible(showStatus);
+        status.setManaged(showStatus);
+        Node title = top.lookup(".app-title");
+        if (title != null) {
+            boolean showTitle = width >= TITLE_HIDE_WIDTH;
+            title.setVisible(showTitle);
+            title.setManaged(showTitle);
+        }
+    }
+
+    private FlowPane actionBar() {
         Button scanNow = new Button("Scan now");
         scanNow.getStyleClass().add("accent");
         scanNow.setOnAction(event -> onScanNow.run());
@@ -190,9 +206,10 @@ public final class BattleView extends BorderPane {
             fixed.setMinWidth(Region.USE_PREF_SIZE);
         }
         add.setMinWidth(ADD_FIELD_MIN_WIDTH);
-        HBox bar = new HBox(scanNow, clear, teamButton, preview, out, activeChoice, partnerChoice, spacer(), add);
+        FlowPane bar = new FlowPane(scanNow, clear, teamButton, preview, out, activeChoice, partnerChoice, add);
         bar.getStyleClass().add("action-bar");
         bar.setAlignment(Pos.CENTER_LEFT);
+        bar.prefWrapLengthProperty().bind(widthProperty().subtract(32));
         return bar;
     }
 
@@ -211,10 +228,20 @@ public final class BattleView extends BorderPane {
         clearButton.setOnAction(event -> clear());
         Button teamButton = new Button("Team");
         teamButton.setOnAction(event -> editTeam());
-        HBox hoverBar = new HBox(6, scan, clearButton, teamButton, onTop, leave);
-        hoverBar.getChildren().forEach(button -> button.getStyleClass().addAll("ghost", "small"));
+        FlowPane hoverBar = new FlowPane(scan, clearButton, teamButton, onTop, leave);
+        hoverBar.setAlignment(Pos.CENTER_RIGHT);
+        hoverBar.setHgap(6);
+        hoverBar.setVgap(4);
+        hoverBar.getChildren().forEach(button -> {
+            button.getStyleClass().addAll("ghost", "small");
+            if (button instanceof Region r) {
+                r.setMinWidth(Region.USE_PREF_SIZE);
+            }
+        });
         hoverBar.getStyleClass().add("hover-bar");
-        hoverBar.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        hoverBar.setMaxHeight(Region.USE_PREF_SIZE);
+        hoverBar.maxWidthProperty().bind(compactRoot.widthProperty());
+        hoverBar.prefWrapLengthProperty().bind(compactRoot.widthProperty());
         hoverBar.setVisible(false);
         StackPane.setAlignment(hoverBar, Pos.TOP_RIGHT);
         compactRoot.getChildren().setAll(compactCards, hoverBar);
@@ -246,7 +273,22 @@ public final class BattleView extends BorderPane {
 
     private void setBorderless(boolean on) {
         setTop(on ? null : top);
-        stage().ifPresent(stage -> TitleBar.showWindowButtons(stage, !on));
+        stage().ifPresent(stage -> {
+            TitleBar.showWindowButtons(stage, !on);
+            if (on) {
+                stage.setMinWidth(Theme.BORDERLESS_MIN_WIDTH);
+                stage.setMinHeight(Theme.BORDERLESS_MIN_HEIGHT);
+            } else {
+                stage.setMinWidth(Theme.MIN_WIDTH);
+                stage.setMinHeight(Theme.MIN_HEIGHT);
+                if (stage.getWidth() < Theme.MIN_WIDTH) {
+                    stage.setWidth(Theme.MIN_WIDTH);
+                }
+                if (stage.getHeight() < Theme.MIN_HEIGHT) {
+                    stage.setHeight(Theme.MIN_HEIGHT);
+                }
+            }
+        });
         render();
     }
 
@@ -514,11 +556,5 @@ public final class BattleView extends BorderPane {
 
     private Optional<Stage> stage() {
         return getScene() != null && getScene().getWindow() instanceof Stage stage ? Optional.of(stage) : Optional.empty();
-    }
-
-    private static Region spacer() {
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
     }
 }

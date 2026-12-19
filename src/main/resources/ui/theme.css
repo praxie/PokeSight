@@ -193,7 +193,7 @@
 .action-bar .search-field {
     -fx-background-radius: 20;
     -fx-border-radius: 20;
-    -fx-pref-width: 240;
+    -fx-pref-width: 180;
 }
 
 .context-menu {
@@ -402,7 +402,8 @@
 .action-bar {
     -fx-background-color: ps-surface-1;
     -fx-padding: 8 16;
-    -fx-spacing: 8;
+    -fx-hgap: 8;
+    -fx-vgap: 6;
 }
 
 .cards {

@@ -26,6 +26,10 @@ public final class Theme {
     /** Default size of the main window and the team editor; every view is laid out to fill it. */
     public static final double DEFAULT_WIDTH = 855;
     public static final double DEFAULT_HEIGHT = 640;
+    public static final double MIN_WIDTH = 520;
+    public static final double MIN_HEIGHT = 420;
+    public static final double BORDERLESS_MIN_WIDTH = 300;
+    public static final double BORDERLESS_MIN_HEIGHT = 260;
 
     /** Background of the title bar and the scene; its brightness also decides the colour of the native window buttons. */
     static final Color TITLE_BAR = Color.web("#0d0f13");

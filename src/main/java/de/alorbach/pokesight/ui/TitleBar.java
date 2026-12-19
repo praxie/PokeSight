@@ -53,9 +53,16 @@ final class TitleBar {
         titles.setAlignment(Pos.CENTER_LEFT);
         HBox leading = new HBox(10, PokeBall.of(26), titles);
         leading.setAlignment(Pos.CENTER_LEFT);
+        leading.setMinWidth(Region.USE_PREF_SIZE);
 
+        for (Node control : controls) {
+            if (control instanceof Region r) {
+                r.setMinWidth(Region.USE_PREF_SIZE);
+            }
+        }
         HBox trailing = new HBox(8, controls);
         trailing.setAlignment(Pos.CENTER_RIGHT);
+        trailing.setMinWidth(Region.USE_PREF_SIZE);
         trailing.getStyleClass().add("title-bar-controls");
 
         if (!extendedWindowsEnabled()) {

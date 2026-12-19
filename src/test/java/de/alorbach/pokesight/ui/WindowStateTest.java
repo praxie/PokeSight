@@ -34,4 +34,13 @@ class WindowStateTest {
 
         assertThat(WindowState.usable(almostOff, List.of(MAIN_MONITOR))).isEmpty();
     }
+
+    @Test
+    void clampsRestoredWindowToMinimumSize() {
+        Rectangle2D tiny = new Rectangle2D(100, 120, 180, 90);
+        Rectangle2D large = new Rectangle2D(100, 120, 900, 700);
+
+        assertThat(WindowState.clampSize(tiny, 520, 420)).isEqualTo(new Rectangle2D(100, 120, 520, 420));
+        assertThat(WindowState.clampSize(large, 520, 420)).isEqualTo(large);
+    }
 }
