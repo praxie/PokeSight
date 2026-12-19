@@ -8,6 +8,14 @@ It uses the same game data as the Java version (`../src/main/resources`, embedde
 same settings files (`%APPDATA%\PokeSight` on Windows, `~/.pokesight` elsewhere). A team or capture area
 saved by one version is read by the other.
 
+What it adds over the Java version:
+
+- **Spanish**: official games can be played in Spanish (Pokémon, moves and types in Spanish, read with
+  the Spanish OCR model), and the interface can be in Spanish too (start screen, "Interface"). The Spanish
+  names come from PokeAPI through `tools/generate-spanish-names.py` into `data/names-es.yaml`.
+- With no area selected, the whole screen is read in tiles, and PokeSight's own window is never read.
+- Its own releases: tags `rust-vX.Y.Z` (see below), which its update check looks for.
+
 ## Why Rust
 
 - One small native executable. There is no JVM or jlink runtime, and the app starts instantly.
@@ -58,10 +66,20 @@ To build without OCR (names are then picked by hand with "Add Pokémon…"):
 cargo build --release --no-default-features
 ```
 
+## Automatic builds and releases
+
+`.github/workflows/rust.yml` runs the tests and builds `PokeSight-win.zip` on every push that changes the Rust
+version; the zip is a downloadable artifact of the run. A tag `rust-vX.Y.Z` also publishes it as a GitHub
+release (first line of the tag message: the title; the rest: the notes). Set the same version in `Cargo.toml`.
+
+```bash
+git tag -a rust-v2.0.0 -m "PokeSight 2.0.0" -m "What changed" && git push origin rust-v2.0.0
+```
+
 ## Trying the reader without the UI
 
 ```bash
-cargo run --example scan -- platinum EN screenshot.png
+cargo run --example scan -- platinum ES screenshot.png
 ```
 
 Add `moves` at the end to read a fight menu instead of opponent names.

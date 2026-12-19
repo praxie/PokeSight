@@ -34,7 +34,8 @@ pub fn current_version() -> &'static str {
 }
 
 fn version_pattern() -> Regex {
-    Regex::new(r"^v?(\d+)\.(\d+)\.(\d+)$").unwrap()
+    // "rust-v2.0.0": the Rust version's release tags (plain "v1.10.0" tags are the Java version's).
+    Regex::new(r"^(?:rust-)?v?(\d+)\.(\d+)\.(\d+)$").unwrap()
 }
 
 /// The latest release if it is newer than `current`; `None` on any failure. Blocks: call it on a background thread.
@@ -110,5 +111,11 @@ mod tests {
             latest_release_url().as_deref(),
             Some("https://api.github.com/repos/praxie/pokesight/releases/latest")
         );
+    }
+
+    #[test]
+    fn reads_the_rust_release_tags() {
+        let json = r#"{"tag_name": "rust-v2.1.0", "html_url": "https://github.com/praxie/pokesight/releases/tag/rust-v2.1.0"}"#;
+        assert_eq!(parse(json).unwrap().version, "2.1.0");
     }
 }
