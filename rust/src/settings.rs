@@ -43,7 +43,7 @@ pub struct AppSettings {
     /// The interface language; not set: the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface_language: Option<crate::i18n::UiLanguage>,
-    /// Download and install newer versions by itself; not set counts as yes.
+    /// Download and install newer versions without asking; not set counts as no (the app asks).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
     /// What the opponent cards show.
@@ -85,7 +85,7 @@ impl AppSettings {
     }
 
     pub fn installs_updates(&self) -> bool {
-        self.auto_update.unwrap_or(true)
+        self.auto_update.unwrap_or(false)
     }
 }
 
@@ -305,7 +305,7 @@ mod tests {
         assert!(!app.display.base_stats);
         assert!(app.display.best_moves && app.display.weaknesses);
         assert_eq!(serde_yaml::from_str::<AppSettings>("game: platinum\n").unwrap().display, DisplaySettings::default());
-        assert!(app.installs_updates());
+        assert!(!app.installs_updates(), "the app asks before updating unless told otherwise");
     }
 
     #[test]

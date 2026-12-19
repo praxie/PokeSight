@@ -33,6 +33,8 @@ struct PokeSightApp {
     selecting: Option<(AreaKind, AreaSelector)>,
     update: SharedUpdate,
     settings_open: bool,
+    /// The user answered the update question this run.
+    update_asked: bool,
     display: DisplaySettings,
     error: Option<String>,
     /// The window's last normal bounds, saved on exit.
@@ -52,7 +54,7 @@ impl PokeSightApp {
             Ok(games) => (Screen::Start(StartView::new(games, &store)), None),
             Err(e) => (Screen::Start(StartView::new(Vec::new(), &store)), Some(trf("Cannot load the game list: {error}", &[("error", &e)]))),
         };
-        PokeSightApp { window: app.window, display: app.display, store, screen, selecting: None, update, settings_open: false, error }
+        PokeSightApp { window: app.window, display: app.display, store, screen, selecting: None, update, settings_open: false, update_asked: false, error }
     }
 
     fn show_start(&mut self, ctx: &egui::Context) {
@@ -133,6 +135,7 @@ impl eframe::App for PokeSightApp {
         if let Some(kind) = select {
             self.selecting = Some((kind, AreaSelector::new(kind.instruction(), ctx.pixels_per_point())));
         }
+        preferences::update_prompt(&ctx, &self.update, &mut self.update_asked);
         if self.settings_open {
             preferences::window(&ctx, &mut self.settings_open, &self.store, &mut self.display, &mut self.error);
         }

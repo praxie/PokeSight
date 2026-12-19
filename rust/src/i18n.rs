@@ -297,7 +297,7 @@ const SPANISH_TEXTS: &[(&str, &str)] = &[
     ("UPDATES", "ACTUALIZACIONES"),
     ("Look for a new version on start", "Buscar una versión nueva al abrir"),
     ("Install it by itself", "Instalarla sola"),
-    ("Downloads the new version in the background; it starts with the next restart", "Descarga la versión nueva en segundo plano; se usa al reiniciar la app"),
+    ("Downloads the new version in the background without asking; it starts with the next restart", "Descarga la versión nueva en segundo plano sin preguntar; se usa al reiniciar la app"),
     ("Version {version}", "Versión {version}"),
     ("Update now", "Actualizar ahora"),
     ("Downloading PokeSight {version}…", "Descargando PokeSight {version}…"),
@@ -316,6 +316,11 @@ const SPANISH_TEXTS: &[(&str, &str)] = &[
         "Windows: loading the program, which its virus scanner checks first; slow the first time after an update. PokeSight: from then on until the window is shown. Time the virus scanner spends before the program is created is not counted.",
         "Windows: cargar el programa, que su antivirus revisa antes; es más lento la primera vez tras una actualización. PokeSight: desde ahí hasta que se ve la ventana. No cuenta el tiempo que el antivirus pasa antes de crear el programa.",
     ),
+    ("New version", "Nueva versión"),
+    ("PokeSight {version} is available (you have {current}). Do you want to update?", "PokeSight {version} está disponible (tienes la {current}). ¿Quieres actualizar?"),
+    ("WHAT'S NEW", "NOVEDADES"),
+    ("Update", "Actualizar"),
+    ("Not now", "Ahora no"),
 ];
 
 #[cfg(test)]

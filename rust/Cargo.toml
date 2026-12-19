@@ -1,6 +1,6 @@
 [package]
 name = "pokesight"
-version = "2.1.1"
+version = "2.1.2"
 edition = "2024"
 rust-version = "1.95"
 description = "Second-screen companion for Pokémon games: reads the opponents' names from the screen and shows their weaknesses"
