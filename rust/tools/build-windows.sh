@@ -101,7 +101,7 @@ fi
 
 # 6. Package.
 PACKAGE="$WORK/PokeSight-win"
-rm -rf "$PACKAGE" "$DIST/PokeSight-win.zip"
+rm -rf "$PACKAGE" "$DIST/PokeSight-win.zip" "$DIST/PokeSight.exe" "$DIST/latest.json"
 mkdir -p "$PACKAGE"
 cp "$EXE" "$PACKAGE/PokeSight.exe"
 cat > "$PACKAGE/LEEME.txt" <<'EOF'
@@ -112,8 +112,21 @@ PokeSight (versión Rust) para Windows 10/11 de 64 bits
 3. Si Windows dice "Windows protegió su PC", pulsa "Más información" y
    después "Ejecutar de todas formas". Sale porque el programa no está firmado.
 
+Cuando sale una versión nueva, PokeSight la descarga solo y la usa al
+reiniciarlo (se puede cambiar en Configuración).
+
 Los ajustes se guardan en %APPDATA%\PokeSight, en el mismo formato que
 la versión Java, así que tu equipo y tus áreas ya guardadas siguen valiendo.
 EOF
 (cd "$WORK" && zip -qr -9 "$DIST/PokeSight-win.zip" PokeSight-win)
-echo "Built $DIST/PokeSight-win.zip"
+# The files the app updates itself from (published on the windows-build branch): the bare exe and latest.json.
+# POKESIGHT_NOTES: what's new, shown in the app.
+cp "$EXE" "$DIST/PokeSight.exe"
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$RUST_DIR/Cargo.toml" | head -1)
+SIZE=$(stat -c %s "$DIST/PokeSight.exe")
+SHA=$(sha256sum "$DIST/PokeSight.exe" | cut -d' ' -f1)
+VERSION="$VERSION" SIZE="$SIZE" SHA="$SHA" NOTES="${POKESIGHT_NOTES:-}" python3 -c '
+import json, os
+print(json.dumps({"version": os.environ["VERSION"], "sha256": os.environ["SHA"], "size": int(os.environ["SIZE"]),
+                  "notes": os.environ["NOTES"]}, ensure_ascii=False, indent=2))' > "$DIST/latest.json"
+echo "Built $DIST/PokeSight-win.zip, $DIST/PokeSight.exe and $DIST/latest.json ($VERSION)"

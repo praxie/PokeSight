@@ -37,6 +37,7 @@ pub enum BattleAction {
     None,
     Back,
     SelectArea(AreaKind),
+    OpenSettings,
 }
 
 pub struct BattleView {
@@ -305,7 +306,7 @@ impl BattleView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, store: &SettingsStore) -> BattleAction {
+    pub fn ui(&mut self, ui: &mut Ui, store: &SettingsStore, display: &crate::settings::DisplaySettings) -> BattleAction {
         let ctx = ui.ctx().clone();
         self.update_mask(&ctx);
         self.take_updates(store);
@@ -317,7 +318,7 @@ impl BattleView {
             && let Some(a) = self.header(ui) {
                 action = a;
             }
-        egui::CentralPanel::default().show(ui, |ui| self.cards(ui));
+        egui::CentralPanel::default().show(ui, |ui| self.cards(ui, display));
         if let Some(a) = self.windows(&ctx, store) {
             action = a;
         }
@@ -363,6 +364,9 @@ impl BattleView {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button(tr("Change game")).clicked() {
                         action = Some(BattleAction::Back);
+                    }
+                    if ui.small_button(tr("Settings")).clicked() {
+                        action = Some(BattleAction::OpenSettings);
                     }
                     let mut borderless = self.borderless;
                     if ui.toggle_value(&mut borderless, tr("Borderless")).clicked() {
@@ -460,7 +464,7 @@ impl BattleView {
         self.preview_message = None;
     }
 
-    fn cards(&mut self, ui: &mut Ui) {
+    fn cards(&mut self, ui: &mut Ui, display: &crate::settings::DisplaySettings) {
         let entries = self.board.entries();
         if self.borderless {
             self.hover_bar(ui);
@@ -507,6 +511,7 @@ impl BattleView {
             terastal: self.game.terastal,
             active: &active,
             catching: &self.catching,
+            display,
         };
         let analyses: Vec<_> =
             entries.iter().map(|e| self.calculator.analyze(e.pokemon, self.language, &self.team, e.tera)).collect();

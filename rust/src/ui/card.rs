@@ -28,6 +28,7 @@ pub struct CardContext<'a> {
     /// The team members on the field.
     pub active: &'a [PokemonId],
     pub catching: &'a CatchAdvice,
+    pub display: &'a crate::settings::DisplaySettings,
 }
 
 pub enum CardAction {
@@ -141,7 +142,8 @@ pub fn show(
         let Some(a) = analysis else {
             return;
         };
-        for warning in danger_hints(a, context) {
+        let display = context.display;
+        for warning in if display.warnings { danger_hints(a, context) } else { Vec::new() } {
             let (fill, text) = warning;
             egui::Frame::new()
                 .fill(fill)
@@ -152,18 +154,22 @@ pub fn show(
                 });
         }
         if context.has_team {
-            best_moves(ui, a, context);
-            best_switch_ins(ui, a, context);
-        } else if !compact {
+            if display.best_moves {
+                best_moves(ui, a, context);
+            }
+            if display.switch_ins {
+                best_switch_ins(ui, a, context);
+            }
+        } else if !compact && (display.best_moves || display.switch_ins) {
             ui.label(RichText::new(tr("Set your team to see which of your moves hits hardest.")).color(MUTED).size(12.0));
         }
-        for (title, include) in [
-            (tr("SUPER EFFECTIVE"), (|m: f64| m > 1.0) as fn(f64) -> bool),
-            (tr("NOT VERY EFFECTIVE"), |m: f64| m > 0.0 && m < 1.0),
-            (tr("NO EFFECT"), |m: f64| m == 0.0),
+        for (title, shown, include) in [
+            (tr("SUPER EFFECTIVE"), display.weaknesses, (|m: f64| m > 1.0) as fn(f64) -> bool),
+            (tr("NOT VERY EFFECTIVE"), display.resistances, |m: f64| m > 0.0 && m < 1.0),
+            (tr("NO EFFECT"), display.resistances, |m: f64| m == 0.0),
         ] {
             let rows: Vec<&(f64, Vec<PokemonType>)> = a.matchup.by_multiplier.iter().filter(|(m, _)| include(*m)).collect();
-            if rows.is_empty() {
+            if !shown || rows.is_empty() {
                 continue;
             }
             ui.add_space(4.0);
@@ -171,11 +177,12 @@ pub fn show(
             for (multiplier, types) in rows {
                 ui.horizontal(|ui| {
                     theme::multiplier_chip(ui, *multiplier);
+                    ui.add_space(4.0);
                     theme::badges(ui, types, chart, language);
                 });
             }
         }
-        if !compact {
+        if !compact && display.base_stats {
             base_stats(ui, a);
         }
     });

@@ -147,31 +147,46 @@ pub fn badges(ui: &mut Ui, types: &[PokemonType], chart: &TypeChart, language: L
     });
 }
 
-/// Fractions as the games write them: "4×", "½×", "¼×".
+/// A multiplier as "×2", "×½", "×¼", "×0".
 pub fn format_multiplier(multiplier: f64) -> String {
-    if multiplier == 0.5 {
-        return "½×".into();
-    }
-    if multiplier == 0.25 {
-        return "¼×".into();
-    }
-    let text = format!("{multiplier}");
-    format!("{}×", text.trim_end_matches(".0"))
+    let number = if multiplier == 0.5 {
+        "½".to_string()
+    } else if multiplier == 0.25 {
+        "¼".to_string()
+    } else {
+        format!("{multiplier}").trim_end_matches(".0").to_string()
+    };
+    format!("×{number}")
 }
 
-pub fn multiplier_chip(ui: &mut Ui, multiplier: f64) -> egui::Response {
-    let (fill, text) = if multiplier == 0.0 || multiplier == 1.0 {
-        (SURFACE_3, TEXT)
+/// The colour of a multiplier: red for ×4, orange for ×2, blues for resistances, grey for neutral and immune.
+pub fn multiplier_color(multiplier: f64) -> Color32 {
+    if multiplier == 0.0 || multiplier == 1.0 {
+        MUTED
     } else if multiplier >= 4.0 {
-        (RED, Color32::WHITE)
+        hex_color(0xff5a3c)
     } else if multiplier > 1.0 {
-        (hex_color(0xf0812a), DARK_TEXT)
+        hex_color(0xf5a03a)
     } else if multiplier >= 0.5 {
-        (BLUE, Color32::WHITE)
+        hex_color(0x6aa8ec)
     } else {
-        (hex_color(0x1c4f80), Color32::WHITE)
-    };
-    chip(ui, format_multiplier(multiplier), fill, text)
+        hex_color(0x9cc6f2)
+    }
+}
+
+/// A multiplier, drawn unlike the type badges so the two never blur: bold, larger, an outlined capsule with a faint
+/// tint, of one width for all values so the badges after it line up.
+pub fn multiplier_chip(ui: &mut Ui, multiplier: f64) -> egui::Response {
+    let color = multiplier_color(multiplier);
+    let galley = ui.painter().layout_no_wrap(format_multiplier(multiplier), egui::FontId::proportional(16.0), color);
+    let size = egui::vec2((galley.size().x + 14.0).max(44.0), 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect(rect, CornerRadius::same(12), color.gamma_multiply(0.16), Stroke::new(1.5, color), egui::StrokeKind::Inside);
+        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+    }
+    response
 }
 
 /// Colour of a base stat by how high it is.
@@ -283,11 +298,11 @@ mod tests {
 
     #[test]
     fn multipliers_are_written_like_the_games() {
-        assert_eq!(format_multiplier(4.0), "4×");
-        assert_eq!(format_multiplier(2.0), "2×");
-        assert_eq!(format_multiplier(1.5), "1.5×");
-        assert_eq!(format_multiplier(0.5), "½×");
-        assert_eq!(format_multiplier(0.25), "¼×");
-        assert_eq!(format_multiplier(0.0), "0×");
+        assert_eq!(format_multiplier(4.0), "×4");
+        assert_eq!(format_multiplier(2.0), "×2");
+        assert_eq!(format_multiplier(1.5), "×1.5");
+        assert_eq!(format_multiplier(0.5), "×½");
+        assert_eq!(format_multiplier(0.25), "×¼");
+        assert_eq!(format_multiplier(0.0), "×0");
     }
 }

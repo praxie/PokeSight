@@ -11,10 +11,12 @@ saved by one version is read by the other.
 What it adds over the Java version:
 
 - **Spanish**: official games can be played in Spanish (Pokémon, moves and types in Spanish, read with
-  the Spanish OCR model), and the interface can be in Spanish too (start screen, "Interface"). The Spanish
+  the Spanish OCR model), and the interface can be in Spanish too (Settings). The Spanish
   names come from PokeAPI through `tools/generate-spanish-names.py` into `data/names-es.yaml`.
 - With no area selected, the whole screen is read in tiles, and PokeSight's own window is never read.
-- Its own releases: tags `rust-vX.Y.Z` (see below), which its update check looks for.
+- It updates itself on Windows: it downloads the new exe from the `windows-build` branch, checks its size and
+  SHA-256 against `latest.json`, and swaps it in; the next start runs the new version (see below).
+- A Settings window: interface language, which parts of the opponent cards are shown, and updates.
 
 ## Why Rust
 
@@ -70,10 +72,15 @@ cargo build --release --no-default-features
 
 `.github/workflows/rust.yml` runs the tests and builds `PokeSight-win.zip` on every push that changes the Rust
 version; the zip is a downloadable artifact of the run. A tag `rust-vX.Y.Z` also publishes it as a GitHub
-release (first line of the tag message: the title; the rest: the notes). Set the same version in `Cargo.toml`.
+release (first line of the tag message: the title; the rest: the notes) and replaces the `windows-build` branch
+with `PokeSight.exe`, `PokeSight-win.zip` and `latest.json`, which the installed apps update from. Set the same
+version in `Cargo.toml` first: the apps only take a higher version.
+
+Without Actions, `tools/build-windows.sh` writes the same three files to `dist/` (`POKESIGHT_NOTES` sets the notes);
+put them on the `windows-build` branch by hand.
 
 ```bash
-git tag -a rust-v2.0.0 -m "PokeSight 2.0.0" -m "What changed" && git push origin rust-v2.0.0
+git tag -a rust-v2.1.0 -m "PokeSight 2.1.0" -m "What changed" && git push origin rust-v2.1.0
 ```
 
 ## Trying the reader without the UI

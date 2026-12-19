@@ -1,6 +1,7 @@
 # The Rust version: tests on Linux, then the Windows build (cross-compiled by rust/tools/build-windows.sh), kept as
-# a downloadable artifact of the run. A tag rust-vX.Y.Z also publishes it as a GitHub release, which the app's
-# update check finds. Start a release with an annotated tag; its first line becomes the title, the rest the notes:
+# a downloadable artifact of the run. A tag rust-vX.Y.Z also publishes it as a GitHub release and on the
+# windows-build branch, which the installed apps update themselves from. Start a release with an annotated tag; its
+# first line becomes the title, the rest the notes (also shown in the app as what's new):
 #   git tag -a rust-v2.0.0 -m "Title" -m "Notes" && git push origin rust-v2.0.0
 # (Plain v* tags release the Java version, see release.yml.)
 name: Rust
@@ -62,14 +63,6 @@ jobs:
           path: ~/windows-deps/prefix
           key: windows-deps-${{ hashFiles('rust/tools/build-windows.sh') }}
 
-      - name: Build PokeSight.exe
-        run: POKESIGHT_WIN_WORK="$HOME/windows-deps" rust/tools/build-windows.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PokeSight-win
-          path: rust/dist/PokeSight-win.zip
-
       - name: Read the tag message
         if: startsWith(github.ref, 'refs/tags/rust-v')
         id: tag
@@ -79,9 +72,33 @@ jobs:
           git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > release-notes.md
           echo "title=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
 
+      - name: Build PokeSight.exe
+        run: |
+          [ -f release-notes.md ] && export POKESIGHT_NOTES="$(cat release-notes.md)"
+          POKESIGHT_WIN_WORK="$HOME/windows-deps" rust/tools/build-windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PokeSight-win
+          path: rust/dist/PokeSight-win.zip
+
       - uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/rust-v')
         with:
           name: ${{ steps.tag.outputs.title }}
           body_path: release-notes.md
           files: rust/dist/PokeSight-win.zip
+
+      # The installed apps update themselves from this branch (rust/src/update.rs): it holds only the latest build.
+      - name: Publish the update on the windows-build branch
+        if: startsWith(github.ref, 'refs/tags/rust-v')
+        run: |
+          mkdir publish
+          cp rust/dist/PokeSight-win.zip rust/dist/PokeSight.exe rust/dist/latest.json rust/tools/windows-build-README.md publish/
+          mv publish/windows-build-README.md publish/README.md
+          cd publish
+          git init -q -b windows-build
+          git add .
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -qm "PokeSight $GITHUB_REF_NAME"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" windows-build

@@ -43,6 +43,32 @@ pub struct AppSettings {
     /// The interface language; not set: the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface_language: Option<crate::i18n::UiLanguage>,
+    /// Download and install newer versions by itself; not set counts as yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
+    /// What the opponent cards show.
+    pub display: DisplaySettings,
+}
+
+/// The parts of an opponent card the user wants to see; all on by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DisplaySettings {
+    /// "⚠ Kirlia takes 2× from GHOST".
+    pub warnings: bool,
+    pub best_moves: bool,
+    pub switch_ins: bool,
+    /// The types that hit it super effectively.
+    pub weaknesses: bool,
+    /// The types it resists or is immune to.
+    pub resistances: bool,
+    pub base_stats: bool,
+}
+
+impl Default for DisplaySettings {
+    fn default() -> DisplaySettings {
+        DisplaySettings { warnings: true, best_moves: true, switch_ins: true, weaknesses: true, resistances: true, base_stats: true }
+    }
 }
 
 impl AppSettings {
@@ -56,6 +82,10 @@ impl AppSettings {
 
     pub fn checks_for_updates(&self) -> bool {
         self.update_check.unwrap_or(true)
+    }
+
+    pub fn installs_updates(&self) -> bool {
+        self.auto_update.unwrap_or(true)
     }
 }
 
@@ -267,6 +297,15 @@ mod tests {
         assert_eq!(game.single_area, CaptureRegion::new(10, 20, 300, 120).ok());
         assert_eq!(game.team[0].nickname.as_deref(), Some("Blaze"));
         assert_eq!(game.declined()[0], Evolution { from_species: 280, to_species: 281 });
+    }
+
+    #[test]
+    fn display_settings_default_to_everything_shown() {
+        let app: AppSettings = serde_yaml::from_str("game: platinum\ndisplay:\n  baseStats: false\n").unwrap();
+        assert!(!app.display.base_stats);
+        assert!(app.display.best_moves && app.display.weaknesses);
+        assert_eq!(serde_yaml::from_str::<AppSettings>("game: platinum\n").unwrap().display, DisplaySettings::default());
+        assert!(app.installs_updates());
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod battle_view;
 mod board;
 mod card;
 mod learnable;
+mod preferences;
 mod sprites;
 mod start;
 mod team;
@@ -12,14 +13,13 @@ pub mod theme;
 mod widgets;
 
 use crate::i18n::trf;
-use std::sync::{Arc, Mutex};
 
 use area::{AreaSelector, Outcome};
 use battle_view::{BattleAction, BattleView};
 use start::{AreaKind, StartAction, StartView};
 
-use crate::settings::{SettingsStore, WindowBounds};
-use crate::update::Release;
+use crate::settings::{DisplaySettings, SettingsStore, WindowBounds};
+use preferences::SharedUpdate;
 
 enum Screen {
     Start(StartView),
@@ -31,7 +31,9 @@ struct PokeSightApp {
     screen: Screen,
     /// The area being selected and the screen it is for.
     selecting: Option<(AreaKind, AreaSelector)>,
-    update: Arc<Mutex<Option<Release>>>,
+    update: SharedUpdate,
+    settings_open: bool,
+    display: DisplaySettings,
     error: Option<String>,
     /// The window's last normal bounds, saved on exit.
     window: Option<WindowBounds>,
@@ -41,22 +43,16 @@ impl PokeSightApp {
     fn new(cc: &eframe::CreationContext<'_>, store: SettingsStore) -> PokeSightApp {
         theme::install(&cc.egui_ctx);
         crate::i18n::set_language(store.app().interface_language.unwrap_or_else(crate::i18n::UiLanguage::of_system));
-        let update: Arc<Mutex<Option<Release>>> = Arc::default();
-        if store.app().checks_for_updates() {
-            let found = update.clone();
-            let ctx = cc.egui_ctx.clone();
-            let _ = std::thread::Builder::new().name("update-check".into()).spawn(move || {
-                if let Some(release) = crate::update::newer_than(crate::update::current_version()) {
-                    *found.lock().unwrap_or_else(|e| e.into_inner()) = Some(release);
-                    ctx.request_repaint();
-                }
-            });
+        let update = SharedUpdate::default();
+        let app = store.app();
+        if app.checks_for_updates() {
+            preferences::check(update.clone(), cc.egui_ctx.clone(), app.installs_updates());
         }
         let (screen, error) = match crate::game::load_catalog() {
             Ok(games) => (Screen::Start(StartView::new(games, &store)), None),
             Err(e) => (Screen::Start(StartView::new(Vec::new(), &store)), Some(trf("Cannot load the game list: {error}", &[("error", &e)]))),
         };
-        PokeSightApp { window: store.app().window, store, screen, selecting: None, update, error }
+        PokeSightApp { window: app.window, display: app.display, store, screen, selecting: None, update, settings_open: false, error }
     }
 
     fn show_start(&mut self, ctx: &egui::Context) {
@@ -109,15 +105,15 @@ impl eframe::App for PokeSightApp {
                 }
             }
         }
-        let release = self.update.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if !matches!(&self.screen, Screen::Battle(v) if v.borderless()) {
+            preferences::update_bar(ui, &self.update);
+        }
         let mut select = None;
         match &mut self.screen {
-            Screen::Start(view) => match view.ui(ui, &self.store, release.as_ref()) {
+            Screen::Start(view) => match view.ui(ui, &self.store) {
                 StartAction::None => {}
                 StartAction::SelectArea(kind) => select = Some(kind),
-                StartAction::OpenUrl(url) => {
-                    let _ = open::that(url);
-                }
+                StartAction::OpenSettings => self.settings_open = true,
                 StartAction::Start(settings) => {
                     let name = settings.game.name.clone();
                     match BattleView::start(settings, &self.store, &ctx) {
@@ -126,14 +122,18 @@ impl eframe::App for PokeSightApp {
                     }
                 }
             },
-            Screen::Battle(view) => match view.ui(ui, &self.store) {
+            Screen::Battle(view) => match view.ui(ui, &self.store, &self.display) {
                 BattleAction::None => {}
+                BattleAction::OpenSettings => self.settings_open = true,
                 BattleAction::SelectArea(kind) => select = Some(kind),
                 BattleAction::Back => self.show_start(&ctx),
             },
         }
         if let Some(kind) = select {
             self.selecting = Some((kind, AreaSelector::new(kind.instruction(), ctx.pixels_per_point())));
+        }
+        if self.settings_open {
+            preferences::window(&ctx, &mut self.settings_open, &self.store, &mut self.display, &mut self.error);
         }
         if let Some(error) = self.error.clone() {
             let mut open = true;

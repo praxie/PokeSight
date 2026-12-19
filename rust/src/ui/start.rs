@@ -10,7 +10,6 @@ use crate::game::{GameCategory, GameDefinition};
 use crate::ocr::glyphs::GlyphFont;
 use crate::ruleset::Language;
 use crate::settings::{GameSettings, SettingsStore};
-use crate::update::Release;
 
 /// The screen areas saved per game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +75,7 @@ pub enum StartAction {
     None,
     SelectArea(AreaKind),
     Start(SessionSettings),
-    OpenUrl(String),
+    OpenSettings,
 }
 
 pub struct StartView {
@@ -135,19 +134,16 @@ impl StartView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, store: &SettingsStore, update: Option<&Release>) -> StartAction {
+    pub fn ui(&mut self, ui: &mut Ui, store: &SettingsStore) -> StartAction {
         let mut action = StartAction::None;
         egui::Panel::top("start-title").frame(egui::Frame::new().fill(theme::TITLE_BAR).inner_margin(8)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("PokeSight").strong().size(16.0));
-                if let Some(release) = update {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(theme::accent_button(tr("Download"))).clicked() {
-                            action = StartAction::OpenUrl(release.page.clone());
-                        }
-                        ui.label(trf("PokeSight {version} is available", &[("version", &release.version)]));
-                    });
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button(tr("Settings")).clicked() {
+                        action = StartAction::OpenSettings;
+                    }
+                });
             });
         });
         egui::CentralPanel::default().show(ui, |ui| {
@@ -182,25 +178,6 @@ impl StartView {
             return None;
         }
         egui::Grid::new("start-form").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-            ui.label(tr("Interface"));
-            let mut interface = crate::i18n::language();
-            egui::ComboBox::from_id_salt("interface-language").width(300.0).selected_text(interface.display_name()).show_ui(
-                ui,
-                |ui| {
-                    for l in crate::i18n::UiLanguage::ALL {
-                        ui.selectable_value(&mut interface, l, l.display_name());
-                    }
-                },
-            );
-            if interface != crate::i18n::language() {
-                crate::i18n::set_language(interface);
-                let mut app = store.app();
-                app.interface_language = Some(interface);
-                if let Err(e) = store.save_app(&app) {
-                    self.error = Some(e);
-                }
-            }
-            ui.end_row();
             ui.label(tr("Game"));
             let mut picked = None;
             let current = self.games[self.selected].name.clone();
