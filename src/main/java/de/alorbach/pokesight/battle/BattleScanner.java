@@ -43,11 +43,14 @@ public final class BattleScanner {
     private static final int MIN_BOX_GAP_LETTERS = 5;
     /** Variants that must read a Pokémon for it to be added to the reading most variants agree on (see {@link #best}). */
     private static final int MIN_SUPPORT_OF_ADDED_NAME = 2;
+    /** Minimum variants that must agree on every Pokémon in a reading when multiple variants are scanned. */
+    static final int MIN_READING_SUPPORT = 2;
 
     private final TextRecognizer recognizer;
     private final NameMatcher matcher;
     private final boolean capitalNames;
     private final boolean floatingNames;
+    private final boolean requireCapitalStart;
     private final GlyphFont glyphs;
     private final List<ImagePreprocessor.TextColor> textColors;
 
@@ -76,10 +79,20 @@ public final class BattleScanner {
     /** @param textColors the colours of the game's names, each tried (see {@link ImagePreprocessor.TextColor}) */
     public BattleScanner(TextRecognizer recognizer, NameMatcher matcher, boolean capitalNames, boolean floatingNames,
                          GlyphFont glyphs, List<ImagePreprocessor.TextColor> textColors) {
+        this(recognizer, matcher, capitalNames, floatingNames, floatingNames, glyphs, textColors);
+    }
+
+    /**
+     * @param requireCapitalStart candidate words must start with a capital letter (reduces false positives from
+     *                            lower-case dialogue or UI text in mixed-case games)
+     */
+    public BattleScanner(TextRecognizer recognizer, NameMatcher matcher, boolean capitalNames, boolean floatingNames,
+                         boolean requireCapitalStart, GlyphFont glyphs, List<ImagePreprocessor.TextColor> textColors) {
         this.recognizer = Objects.requireNonNull(recognizer);
         this.matcher = Objects.requireNonNull(matcher);
         this.capitalNames = capitalNames;
         this.floatingNames = floatingNames;
+        this.requireCapitalStart = requireCapitalStart;
         this.glyphs = glyphs;
         if (textColors.isEmpty()) {
             throw new IllegalArgumentException("At least one text colour is required");
@@ -183,12 +196,20 @@ public final class BattleScanner {
      * on the screenshot tests: 518 instead of 512 correctly read views with "most names" alone.
      */
     static List<Sighting> best(List<List<Sighting>> readings) {
+        Map<PokemonId, Long> support = readings.stream()
+                .flatMap(reading -> reading.stream().map(Sighting::pokemon).distinct())
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        boolean requireSupport = readings.size() >= MIN_READING_SUPPORT;
         Comparator<List<Sighting>> order = Comparator.<List<Sighting>>comparingInt(reading -> recognizedCount(reading) > 0 ? 1 : 0)
                 .thenComparingLong(reading -> readings.stream().filter(other -> samePokemon(other, reading)).count())
                 .thenComparingLong(BattleScanner::recognizedCount)
                 .thenComparingInt(List::size);
         List<Sighting> best = List.of();
         for (List<Sighting> reading : readings) {
+            if (requireSupport && !reading.isEmpty()
+                    && !reading.stream().allMatch(s -> support.getOrDefault(s.pokemon(), 0L) >= MIN_READING_SUPPORT)) {
+                continue;
+            }
             if (order.compare(reading, best) > 0) {
                 best = reading;
             }
@@ -300,7 +321,7 @@ public final class BattleScanner {
             }
         }
         String text = String.join(" ", line.stream().map(Word::text).toList());
-        return candidates(nameTokens, floatingNames ? BattleScanner::startsWithCapital : token -> true).stream()
+        return candidates(nameTokens, (floatingNames || requireCapitalStart) ? BattleScanner::startsWithCapital : token -> true).stream()
                 .map(candidate -> matcher.match(candidate, preferred))
                 .flatMap(Optional::stream)
                 .min(Comparator.comparingInt(NameMatcher.Match::distance))
@@ -331,7 +352,7 @@ public final class BattleScanner {
                 }
             }
         }
-        if (tokens.size() > 2 && nameStart.test(tokens.getFirst())) {
+        if (tokens.size() == 3 && nameStart.test(tokens.getFirst())) {
             candidates.add(String.join("", tokens));
         }
         return candidates;

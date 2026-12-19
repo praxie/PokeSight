@@ -18,6 +18,8 @@ import java.util.Objects;
  *                     shown in its regional form. Null for games without them
  * @param floatingNames the opponent's name floats above it in the 3D scene (Legends: Arceus, Scarlet/Violet,
  *                     Legends: Z-A) instead of standing in a fixed name box
+ * @param requireCapitalStart candidate words must start with a capital letter (reduces false positives from lower-case
+ *                            dialogue or UI text in mixed-case games)
  * @param yellowNames  some battle names are yellow instead of white (Platinum Together: the player's Pokémon whose
  *                     turn it is); light text is then read in both colours (see {@link #nameColors})
  * @param terastal     opponents can terastallize into another type (Scarlet/Violet)
@@ -32,9 +34,9 @@ import java.util.Objects;
  * @param category     where the game is listed (official, ROM hack, custom). Set by {@link GameCatalog}
  */
 public record GameDefinition(String id, String name, String ruleset, List<Language> languages, String spriteUrl,
-                             boolean capitalNames, String region, boolean floatingNames, boolean yellowNames,
-                             boolean terastal, boolean spriteSheets, List<GameOption> options, String tierList,
-                             String learnsets, GameCategory category) {
+                             boolean capitalNames, String region, boolean floatingNames, boolean requireCapitalStart,
+                             boolean yellowNames, boolean terastal, boolean spriteSheets, List<GameOption> options,
+                             String tierList, String learnsets, GameCategory category) {
 
     public GameDefinition {
         Objects.requireNonNull(name, "name");
@@ -52,7 +54,7 @@ public record GameDefinition(String id, String name, String ruleset, List<Langua
 
     GameDefinition withId(String newId, GameCategory newCategory) {
         return new GameDefinition(newId, name, ruleset, languages, spriteUrl, capitalNames, region, floatingNames,
-                yellowNames, terastal, spriteSheets, options, tierList, learnsets, newCategory);
+                requireCapitalStart, yellowNames, terastal, spriteSheets, options, tierList, learnsets, newCategory);
     }
 
     /** The text colours of the battle screen's names, for {@link de.alorbach.pokesight.battle.BattleScanner}. */

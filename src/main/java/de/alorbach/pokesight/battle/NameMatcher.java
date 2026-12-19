@@ -86,7 +86,7 @@ public final class NameMatcher {
         Match best = null;
         for (Map.Entry<String, PokemonId> entry : pokemonByName.entrySet()) {
             int distance = ocrDistance(candidate, entry.getKey());
-            if (distance <= 2 * maxDistance(entry.getKey().length()) && (best == null || distance < best.distance())) {
+            if (distance <= maxHalfDistance(entry.getKey().length()) && (best == null || distance < best.distance())) {
                 best = new Match(entry.getValue(), distance);
             }
         }
@@ -197,6 +197,17 @@ public final class NameMatcher {
                 .replace('5', 'S')
                 .replace('8', 'B');
         return NON_LETTERS.matcher(letters).replaceAll("");
+    }
+
+    /** Short names (< 4) must match exactly; 4-letter names allow at most one look-alike; longer names 1 or 2 letters. */
+    static int maxHalfDistance(int nameLength) {
+        if (nameLength < 4) {
+            return 0;
+        }
+        if (nameLength == 4) {
+            return 1;
+        }
+        return nameLength <= 6 ? 2 : 4;
     }
 
     /** Short names must match exactly, longer ones may have one or two misread letters. */

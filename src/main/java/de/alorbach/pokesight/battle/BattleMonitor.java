@@ -27,14 +27,16 @@ import java.util.function.Consumer;
  * the thread the listener is called on.
  *
  * <p>Auto-detection: a battle starts (or its opponents change) when the same Pokémon are read in at least
- * {@value #STABLE_READINGS} of the last {@value #RECENT_READINGS} scans and ends after {@value #END_AFTER_MISSES}
- * scans without any recognized name. A manual scan shows whatever it finds and stays until auto-detection sees a battle or the user resets.
+ * {@value #STABLE_READINGS} of the last {@value #RECENT_READINGS} scans. Once detected, the opponents stay on screen
+ * across menus, bag, switching and empty scans until another Pokémon is clearly read {@value #STABLE_READINGS} times
+ * or the user resets. A manual scan shows whatever it finds and stays until auto-detection sees a new battle or the
+ * user resets.
  *
  * <p>If areas of the player's own name boxes are selected (single and/or double battle), each Pokémon read there in
- * two of the last three scans is one of the player's active ones: one in a single battle, two in a double battle, so a
- * scan that misses one of two boxes does not lose the other. The player's team is matched there more loosely than other
- * species (see {@link #setTeam}). Like the opponents' areas, the own area with the most recognized names wins. They are
- * forgotten when the battle ends.
+ * {@value #OWN_STABLE_READINGS} of the last {@value #OWN_RECENT_READINGS} scans is one of the player's active ones:
+ * one in a single battle, two in a double battle, so a scan that misses one of two boxes does not lose the other. The
+ * player's team is matched there more loosely than other species (see {@link #setTeam}). Like the opponents' areas,
+ * the own area with the most recognized names wins. They are forgotten when the user resets.
  */
 public final class BattleMonitor implements AutoCloseable {
 
@@ -58,9 +60,10 @@ public final class BattleMonitor implements AutoCloseable {
         }
     }
 
-    static final int END_AFTER_MISSES = 6;
-    static final int RECENT_READINGS = 3;
-    static final int STABLE_READINGS = 2;
+    static final int RECENT_READINGS = 4;
+    static final int STABLE_READINGS = 3;
+    static final int OWN_RECENT_READINGS = 3;
+    static final int OWN_STABLE_READINGS = 2;
     /** A double battle has two of the player's Pokémon on the field. */
     static final int MAX_ACTIVE = 2;
     private static final System.Logger LOG = System.getLogger(BattleMonitor.class.getName());
@@ -83,8 +86,6 @@ public final class BattleMonitor implements AutoCloseable {
     private final Deque<List<Sighting>> recentReadings = new ArrayDeque<>();
     private final Deque<List<PokemonId>> recentOwn = new ArrayDeque<>();
     private List<PokemonId> active = List.of();
-    private boolean manual;
-    private int misses;
 
     /** @param regions the areas to read; the one with the most recognized names wins */
     public BattleMonitor(ScreenSource screen, List<CaptureRegion> regions, BattleScanner scanner, Consumer<Update> listener) {
@@ -117,8 +118,6 @@ public final class BattleMonitor implements AutoCloseable {
     /** Forgets the current battle and goes back to waiting for the next one. */
     public void reset() {
         worker.execute(() -> {
-            manual = false;
-            misses = 0;
             recentReadings.clear();
             forgetActive();
             publish(WAITING_UPDATE);
@@ -154,18 +153,14 @@ public final class BattleMonitor implements AutoCloseable {
             }
             long agreeing = recentReadings.stream().filter(reading -> BattleScanner.samePokemon(reading, sightings)).count();
             if (recognized) {
-                misses = 0;
                 if (agreeing >= STABLE_READINGS) {
-                    manual = false;
                     publish(new Update(State.IN_BATTLE, "In battle", sightings, active));
                 } else if (current.state() == State.IN_BATTLE) {
                     publish(new Update(current.state(), current.message(), current.foes(), active));
                 }
-            } else if (current.state() == State.IN_BATTLE && !manual && ++misses >= END_AFTER_MISSES) {
-                forgetActive();
-                publish(WAITING_UPDATE);
             } else if (current.state() == State.ERROR) {
-                publish(WAITING_UPDATE);
+                publish(current.foes().isEmpty() ? WAITING_UPDATE
+                        : new Update(State.IN_BATTLE, "In battle", current.foes(), active));
             } else if (current.state() == State.IN_BATTLE) {
                 publish(new Update(current.state(), current.message(), current.foes(), active));
             }
@@ -192,8 +187,6 @@ public final class BattleMonitor implements AutoCloseable {
             if (sightings.isEmpty()) {
                 publish(new Update(current.state(), "Scan found no Pokémon name - use Add to pick one", current.foes(), active));
             } else {
-                manual = true;
-                misses = 0;
                 publish(new Update(State.IN_BATTLE, "Scanned manually", sightings, active));
             }
         } catch (RuntimeException | Error e) {
@@ -239,7 +232,7 @@ public final class BattleMonitor implements AutoCloseable {
      */
     private void readOwn(List<PokemonId> reading) {
         recentOwn.addLast(reading);
-        if (recentOwn.size() > RECENT_READINGS) {
+        if (recentOwn.size() > OWN_RECENT_READINGS) {
             recentOwn.removeFirst();
         }
         Map<PokemonId, Integer> count = new LinkedHashMap<>();
@@ -251,7 +244,7 @@ public final class BattleMonitor implements AutoCloseable {
             }
         }
         List<PokemonId> stable = count.entrySet().stream()
-                .filter(entry -> entry.getValue() >= STABLE_READINGS)
+                .filter(entry -> entry.getValue() >= OWN_STABLE_READINGS)
                 .map(Map.Entry::getKey)
                 .sorted(Comparator.comparingDouble(pokemon -> (double) positions.get(pokemon) / count.get(pokemon)))
                 .limit(MAX_ACTIVE)

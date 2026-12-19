@@ -108,6 +108,16 @@ class NameMatcherTest {
     }
 
     @Test
+    void fourLetterNamesOnlyAllowLookAlikes() {
+        assertThat(english.match("AREA")).isEmpty(); // 1 full letter off ABRA
+        assertThat(english.match("SELL")).isEmpty(); // 1 full letter off SEEL
+        assertThat(english.match("OBRA")).isEmpty(); // 1 full letter off ABRA
+        assertThat(english.match("ABRA")).map(NameMatcher.Match::pokemon).contains(PokemonId.of(63));
+        assertThat(english.match("SEEL")).map(NameMatcher.Match::pokemon).contains(PokemonId.of(86));
+        assertThat(english.match("ONLX")).map(NameMatcher.Match::pokemon).contains(PokemonId.of(95)); // L/I look-alike
+    }
+
+    @Test
     void computesEditDistance() {
         assertThat(NameMatcher.ocrDistance("GENGAR", "GENGAR")).isZero();
         assertThat(NameMatcher.ocrDistance("GENGAP", "GENGAR")).isEqualTo(2);

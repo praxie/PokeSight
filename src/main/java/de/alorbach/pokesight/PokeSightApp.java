@@ -114,7 +114,8 @@ public final class PokeSightApp extends Application {
             BattleView view = new BattleView(settings, new MatchupCalculator(ruleset), store, this::showStartView);
             recognizer = await(ocr);
             BattleScanner scanner = new BattleScanner(recognizer, new NameMatcher(ruleset, settings.language(), settings.game().region()),
-                    settings.game().capitalNames(), settings.game().floatingNames(), glyphs, settings.game().nameColors());
+                    settings.game().capitalNames(), settings.game().floatingNames(), settings.game().requireCapitalStart(),
+                    glyphs, settings.game().nameColors());
             BattleMonitor monitor = new BattleMonitor(new RobotScreenSource(), settings.regions(), settings.ownRegions(), scanner,
                     update -> Platform.runLater(() -> view.show(update)));
             view.setOnScanNow(monitor::scanNow);

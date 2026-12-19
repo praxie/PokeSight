@@ -42,10 +42,11 @@ class BattleMonitorTest {
     }
 
     @Test
-    void startsBattleOnlyAfterTwoMatchingScans() {
+    void startsBattleOnlyAfterThreeMatchingScans() {
         BattleMonitor monitor = monitor(SINGLE);
         recognizer.showLines("GENGAR Lv32");
 
+        monitor.poll();
         monitor.poll();
         assertThat(updates).isEmpty();
         monitor.poll();
@@ -68,13 +69,15 @@ class BattleMonitorTest {
     }
 
     @Test
-    void startsBattleWhenTwoOfThreeScansAgree() {
+    void startsBattleWhenThreeOfFourScansAgree() {
         BattleMonitor monitor = monitor(SINGLE);
         recognizer.showLines("GENGAR Lv32");
         monitor.poll();
         recognizer.showLines("BIDOOF Lv3"); // one misread scan in between
         monitor.poll();
         recognizer.showLines("GENGAR Lv32");
+        monitor.poll();
+        assertThat(updates).isEmpty();
         monitor.poll();
 
         assertThat(updates).singleElement().satisfies(update ->
@@ -108,6 +111,7 @@ class BattleMonitorTest {
         });
         monitor.poll();
         monitor.poll();
+        monitor.poll();
         assertThat(updates).last().extracting(Update::state).isEqualTo(State.IN_BATTLE);
     }
 
@@ -117,7 +121,9 @@ class BattleMonitorTest {
         recognizer.showLines("GENGAR Lv32");
         monitor.poll();
         monitor.poll();
+        monitor.poll();
         recognizer.showLines("GENGAP Lv32"); // same Pokémon, different raw text
+        monitor.poll();
         monitor.poll();
         monitor.poll();
 
@@ -125,26 +131,67 @@ class BattleMonitorTest {
     }
 
     @Test
-    void endsBattleAfterSeveralScansWithoutName() {
+    void keepsFoesAcrossEmptyScansUntilNewPokemonIsConfirmed() {
         BattleMonitor monitor = monitor(SINGLE);
         recognizer.showLines("GENGAR Lv32");
         monitor.poll();
         monitor.poll();
+        monitor.poll();
         recognizer.showLines();
-        for (int i = 1; i < BattleMonitor.END_AFTER_MISSES; i++) {
+        for (int i = 0; i < 12; i++) {
             monitor.poll();
         }
-        assertThat(updates).extracting(Update::state).containsExactly(State.IN_BATTLE); // animations hide the boxes briefly
+        assertThat(updates).singleElement().satisfies(update -> {
+            assertThat(update.state()).isEqualTo(State.IN_BATTLE);
+            assertThat(update.foes()).extracting(Sighting::pokemon).containsExactly(PokemonId.of(94));
+        });
 
+        recognizer.showLines("ZUBAT Lv12");
+        monitor.poll();
+        monitor.poll();
+        assertThat(updates).hasSize(1); // still Gengar until 3 scans confirm Zubat
         monitor.poll();
 
-        assertThat(updates).extracting(Update::state).containsExactly(State.IN_BATTLE, State.WAITING);
+        assertThat(updates).hasSize(2);
+        assertThat(updates).last().satisfies(update -> {
+            assertThat(update.state()).isEqualTo(State.IN_BATTLE);
+            assertThat(update.foes()).extracting(Sighting::pokemon).containsExactly(PokemonId.of(41));
+        });
+    }
+
+    @Test
+    void resetClearsPersistentFoes() throws Exception {
+        java.util.concurrent.CountDownLatch resetDone = new java.util.concurrent.CountDownLatch(1);
+        BattleMonitor monitor = new BattleMonitor(
+                region -> new BufferedImage(region.width(), region.height(), BufferedImage.TYPE_INT_RGB),
+                List.of(SINGLE), new BattleScanner(recognizer, MATCHER, false), update -> {
+                    updates.add(update);
+                    if (update.state() == State.WAITING) {
+                        resetDone.countDown();
+                    }
+                });
+        try {
+            recognizer.showLines("GENGAR Lv32");
+            monitor.poll();
+            monitor.poll();
+            monitor.poll();
+            assertThat(updates).last().extracting(Update::state).isEqualTo(State.IN_BATTLE);
+
+            monitor.reset();
+            assertThat(resetDone.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(updates).last().satisfies(update -> {
+                assertThat(update.state()).isEqualTo(State.WAITING);
+                assertThat(update.foes()).isEmpty();
+            });
+        } finally {
+            monitor.close();
+        }
     }
 
     @Test
     void usesTheRegionWithMostRecognizedNames() {
         BattleMonitor monitor = monitor(SINGLE, DOUBLE);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             // The scanner reads every area four times (dark/light text, with and without joined strokes).
             for (int read = 0; read < 4; read++) {
                 recognizer.showOnceLines("ZUBAT Lv12");                // single-battle area: catches one of them
@@ -155,7 +202,7 @@ class BattleMonitorTest {
             monitor.poll();
         }
 
-        assertThat(captured).containsExactly(SINGLE, DOUBLE, SINGLE, DOUBLE);
+        assertThat(captured).containsExactly(SINGLE, DOUBLE, SINGLE, DOUBLE, SINGLE, DOUBLE);
         assertThat(updates).singleElement().satisfies(update ->
                 assertThat(update.foes()).extracting(Sighting::pokemon)
                         .containsExactly(PokemonId.of(41), PokemonId.of(42)));
@@ -164,7 +211,7 @@ class BattleMonitorTest {
     @Test
     void readsTheActivePokemonFromTheOwnNameBox() {
         BattleMonitor monitor = ownMonitor(OWN_SINGLE);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             // Every area is read four times (dark/light text, with and without joined strokes): opponent, then own box.
             showForEveryRead("ZUBAT Lv12");
             showForEveryRead("GENGAR Lv30");
@@ -180,7 +227,7 @@ class BattleMonitorTest {
     @Test
     void readsBothOwnPokemonInADoubleBattle() {
         BattleMonitor monitor = ownMonitor(OWN_SINGLE, OWN_DOUBLE);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             showForEveryRead("ZUBAT Lv12", "GOLBAT Lv22");  // opponents
             showForEveryRead("GENGAR Lv30");                // own single-battle area: catches one of them
             showForEveryRead("GENGAR Lv30", "MACHOKE Lv28"); // own double-battle area: both
@@ -194,7 +241,7 @@ class BattleMonitorTest {
     @Test
     void keepsTheActivePokemonUntilTwoReadingsAgree() {
         BattleMonitor monitor = ownMonitor(OWN_SINGLE, OWN_DOUBLE);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             showForEveryRead("ZUBAT Lv12", "GOLBAT Lv22");
             showForEveryRead();
             showForEveryRead("GENGAR Lv30", "MACHOKE Lv28");
@@ -228,7 +275,7 @@ class BattleMonitorTest {
     void readsTheTeamInTheOwnBoxesDespiteMoreMisreadLetters() {
         BattleMonitor monitor = ownMonitor(OWN_SINGLE);
         monitor.setTeam(Set.of(160)); // Feraligatr
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             showForEveryRead("ZUBAT Lv12", "GOLBAT Lv22");
             showForEveryRead("PERAIIGAIK Lv22"); // too far from FERALIGATR for an opponent
             monitor.poll();
@@ -241,7 +288,7 @@ class BattleMonitorTest {
     void readsANicknameInTheOwnBoxAsThatTeamMember() {
         BattleMonitor monitor = ownMonitor(OWN_SINGLE);
         monitor.setTeam(new NameMatcher.Preferred(Set.of(160), Map.of("Gator", PokemonId.of(160))));
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             showForEveryRead("ZUBAT Lv12", "GOLBAT Lv22");
             showForEveryRead("GATOR Lv22");
             monitor.poll();
@@ -269,7 +316,7 @@ class BattleMonitorTest {
 
         monitor.manualScan();
         recognizer.showLines();
-        for (int i = 0; i < BattleMonitor.END_AFTER_MISSES * 2; i++) {
+        for (int i = 0; i < 12; i++) {
             monitor.poll();
         }
 

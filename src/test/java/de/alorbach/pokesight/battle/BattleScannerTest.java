@@ -76,6 +76,25 @@ class BattleScannerTest {
     }
 
     @Test
+    void rejectsSingleVariantFalsePositives() {
+        Sighting seel = new Sighting("Seel", PokemonId.of(86));
+        List<List<Sighting>> noisy = List.of(List.of(seel), List.of(), List.of(), List.of());
+        List<List<Sighting>> confirmed = List.of(List.of(seel), List.of(seel), List.of(), List.of());
+
+        assertThat(BattleScanner.best(noisy)).isEmpty();
+        assertThat(BattleScanner.best(confirmed)).containsExactly(seel);
+    }
+
+    @Test
+    void requireCapitalStartIgnoresLowercaseNoise() {
+        BattleScanner strict = new BattleScanner(recognizer, matcher, false, false, true, null,
+                de.alorbach.pokesight.ocr.ImagePreprocessor.DARK_AND_LIGHT);
+
+        assertThat(strict.toSighting(words("ar", "Lok"))).isEmpty();
+        assertThat(strict.toSighting(words("Pikachu"))).map(Sighting::pokemon).contains(PokemonId.of(25));
+    }
+
+    @Test
     void aNameOnlySomeVariantsReadIsKeptBesideTheOther() {
         Sighting swellow = new Sighting("SHELLOH", PokemonId.of(277));
         Sighting dodrio = new Sighting("DODRIO", PokemonId.of(85));
