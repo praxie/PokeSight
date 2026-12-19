@@ -126,7 +126,7 @@ public final class StartView extends BorderPane {
 
         VBox card = new VBox(heading, form, notes, start);
         card.getStyleClass().add("start-card");
-        card.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        card.setMinHeight(Region.USE_PREF_SIZE);
         VBox content = new VBox(card);
         content.getStyleClass().add("start-view");
         content.setMinHeight(Region.USE_PREF_SIZE);
