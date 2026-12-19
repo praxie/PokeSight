@@ -151,6 +151,11 @@ impl NameMatcher {
         }
         let mut best: Option<Match> = None;
         for (name, pokemon) in &self.pokemon_by_name {
+            // At most one letter lost or gained: OCR drops a letter now and then, but a fragment of other text that
+            // shares a stretch of letters with a name ("lla de" in "pantalla de", read as GALLADE) is not that name.
+            if candidate.len().abs_diff(name.len()) > MAX_LENGTH_DIFFERENCE {
+                continue;
+            }
             let distance = ocr_distance(&candidate, name);
             if distance <= max_half_distance(name.len()) && best.is_none_or(|b| distance < b.distance) {
                 best = Some(Match { pokemon: *pokemon, distance });
@@ -233,6 +238,9 @@ pub fn normalize(text: &str) -> String {
         .filter(char::is_ascii_uppercase)
         .collect()
 }
+
+/// Letters a read name may have more or fewer than the species name it matches.
+const MAX_LENGTH_DIFFERENCE: usize = 1;
 
 /// Short names (< 4) must match exactly; 4-letter names allow at most one look-alike; longer names 1 or 2 letters.
 pub fn max_half_distance(name_length: usize) -> u32 {
@@ -1361,5 +1369,13 @@ mod tests {
         core.reset();
         assert_eq!(core.current().state, State::Waiting);
         assert_eq!(updates.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn fragments_of_other_text_are_not_names() {
+        let matcher = NameMatcher::new(&ruleset(&[(475, "Gallade")]), Language::En, None);
+        assert_eq!(matcher.match_name("lla de").map(|m| m.pokemon.species), None);
+        assert_eq!(matcher.match_name("GALADE").map(|m| m.pokemon.species), Some(475));
+        assert_eq!(matcher.match_name("GALLADE").map(|m| m.pokemon.species), Some(475));
     }
 }
