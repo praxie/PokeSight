@@ -19,8 +19,10 @@ permissions:
   contents: read
 
 jobs:
+  # Ubuntu 24.04 on purpose: the Leptonica headers of newer releases use atomic_int, which the bindings of
+  # leptonica-sys 0.4 cannot read. The Windows build was tested on it too.
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
@@ -42,7 +44,7 @@ jobs:
 
   windows:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write # publish the release for rust-v* tags
     steps:
