@@ -1,0 +1,6 @@
+{
+  "version": "2.1.4",
+  "sha256": "2c80caf81e28e69928d2ec0b23add8736912e3a0a472e3957eb79752d6173d7e",
+  "size": 32061440,
+  "notes": "Corrige un cierre al arrancar en Windows en la versión 2.1.3 y mantiene todas las mejoras de consumo de CPU."
+}
