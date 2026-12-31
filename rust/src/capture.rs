@@ -1,6 +1,8 @@
 //! Screenshots of parts of the desktop: where the emulator shows the battle screen.
 
+use std::cell::RefCell;
 use std::fmt;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +110,18 @@ pub struct MonitorShot {
     pub image: RgbImage,
 }
 
+/// How often [`DesktopScreen`] re-enumerates monitors (in case one is plugged in or moved).
+const MONITOR_CACHE_TTL: Duration = Duration::from_secs(30);
+
+type MonitorEntry = (xcap::Monitor, (i32, i32, i32, i32));
+type CachedMonitors = (Vec<MonitorEntry>, Option<Instant>);
+
+// `xcap::Monitor` holds a platform handle (`HMONITOR` on Windows) that is `!Send`, so the cache lives per thread
+// (the battle monitor does all captures on one worker thread).
+thread_local! {
+    static MONITOR_CACHE: RefCell<CachedMonitors> = const { RefCell::new((Vec::new(), None)) };
+}
+
 /// Screenshots with the platform's screen capture (xcap): works with any emulator.
 #[derive(Default)]
 pub struct DesktopScreen;
@@ -123,6 +137,79 @@ impl DesktopScreen {
         }
         Ok(shots)
     }
+
+    fn refresh_monitors(cache: &mut CachedMonitors) -> Result<(), String> {
+        let mut list = Vec::new();
+        for monitor in xcap::Monitor::all().map_err(|e| e.to_string())? {
+            let b = bounds(&monitor)?;
+            list.push((monitor, b));
+        }
+        cache.0 = list;
+        cache.1 = Some(Instant::now());
+        Ok(())
+    }
+
+    fn capture_cached(monitors: &[MonitorEntry], region: &CaptureRegion) -> Result<RgbImage, String> {
+        let mut result: Option<RgbImage> = None;
+        let mut any = false;
+        for (monitor, (mx, my, mw, mh)) in monitors {
+            let (mx, my, mw, mh) = (*mx, *my, *mw, *mh);
+            let left = region.x.max(mx);
+            let top = region.y.max(my);
+            let right = (region.x + region.width).min(mx + mw);
+            let bottom = (region.y + region.height).min(my + mh);
+            if right <= left || bottom <= top {
+                continue;
+            }
+            let part = monitor
+                .capture_region((left - mx) as u32, (top - my) as u32, (right - left) as u32, (bottom - top) as u32)
+                .map_err(|e| e.to_string())?;
+            let (pw, ph) = ((right - left) as usize, (bottom - top) as usize);
+            // Common fast path: the whole capture lies on one monitor at 1:1 scale, so skip the extra copy.
+            if !any
+                && left == region.x
+                && top == region.y
+                && pw == region.width as usize
+                && ph == region.height as usize
+                && part.width() as usize == pw
+                && part.height() as usize == ph
+            {
+                return Ok(from_rgba(&part));
+            }
+            let buf = result.get_or_insert_with(|| RgbImage::filled(region.width as usize, region.height as usize, 0));
+            let raw = part.as_raw();
+            let (part_w, part_h) = (part.width() as usize, part.height() as usize);
+            let dst_x0 = (left - region.x) as usize;
+            let dst_y0 = (top - region.y) as usize;
+            if part_w == pw && part_h == ph {
+                for y in 0..ph {
+                    let src_row = y * part_w * 4;
+                    let dst_row = (dst_y0 + y) * buf.width + dst_x0;
+                    for x in 0..pw {
+                        let p = &raw[src_row + x * 4..src_row + x * 4 + 3];
+                        buf.pixels[dst_row + x] = (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32;
+                    }
+                }
+            } else {
+                for y in 0..ph {
+                    let sy = (y * part_h / ph).min(part_h - 1);
+                    let src_row = sy * part_w * 4;
+                    let dst_row = (dst_y0 + y) * buf.width + dst_x0;
+                    for x in 0..pw {
+                        let sx = (x * part_w / pw).min(part_w - 1);
+                        let p = &raw[src_row + sx * 4..src_row + sx * 4 + 3];
+                        buf.pixels[dst_row + x] = (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32;
+                    }
+                }
+            }
+            any = true;
+        }
+        if any {
+            Ok(result.unwrap())
+        } else {
+            Err(format!("The area {region} is not on any screen"))
+        }
+    }
 }
 
 fn bounds(monitor: &xcap::Monitor) -> Result<(i32, i32, i32, i32), String> {
@@ -131,7 +218,13 @@ fn bounds(monitor: &xcap::Monitor) -> Result<(i32, i32, i32, i32), String> {
 }
 
 fn from_rgba(image: &image::RgbaImage) -> RgbImage {
-    let pixels = image.pixels().map(|p| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32).collect();
+    let pixels = image
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32)
+        .collect();
     RgbImage::new(image.width() as usize, image.height() as usize, pixels)
 }
 
@@ -147,32 +240,20 @@ impl ScreenSource for DesktopScreen {
     /// The part of the region on each monitor, put together; parts outside every monitor stay black. With display
     /// scaling the monitor's screenshot can have more pixels than its desktop size: it is mapped back.
     fn capture(&mut self, region: &CaptureRegion) -> Result<RgbImage, String> {
-        let mut result = RgbImage::filled(region.width as usize, region.height as usize, 0);
-        let mut any = false;
-        for monitor in xcap::Monitor::all().map_err(|e| e.to_string())? {
-            let (mx, my, mw, mh) = bounds(&monitor)?;
-            let left = region.x.max(mx);
-            let top = region.y.max(my);
-            let right = (region.x + region.width).min(mx + mw);
-            let bottom = (region.y + region.height).min(my + mh);
-            if right <= left || bottom <= top {
-                continue;
+        MONITOR_CACHE.with(|cell| {
+            let mut cache = cell.borrow_mut();
+            if cache.1.is_none_or(|t| t.elapsed() >= MONITOR_CACHE_TTL) {
+                Self::refresh_monitors(&mut cache)?;
             }
-            let part = monitor
-                .capture_region((left - mx) as u32, (top - my) as u32, (right - left) as u32, (bottom - top) as u32)
-                .map_err(|e| e.to_string())?;
-            let part = from_rgba(&part);
-            let (pw, ph) = ((right - left) as usize, (bottom - top) as usize);
-            for y in 0..ph {
-                for x in 0..pw {
-                    let sx = (x * part.width / pw).min(part.width - 1);
-                    let sy = (y * part.height / ph).min(part.height - 1);
-                    result.set((left - region.x) as usize + x, (top - region.y) as usize + y, part.get(sx, sy));
+            match Self::capture_cached(&cache.0, region) {
+                Ok(img) => Ok(img),
+                Err(_) => {
+                    // Monitors may have been reconfigured: refresh once and retry.
+                    Self::refresh_monitors(&mut cache)?;
+                    Self::capture_cached(&cache.0, region)
                 }
             }
-            any = true;
-        }
-        if any { Ok(result) } else { Err(format!("The area {region} is not on any screen")) }
+        })
     }
 }
 

@@ -94,6 +94,61 @@ impl GrayImage {
     }
 }
 
+/// Minimum black pixels an image needs to hold even a short word; images below this skip OCR.
+const MIN_OCR_INK_PIXELS: usize = 8;
+
+/// Crops excess white margins around the dark pixels of a prepared image, keeping `preprocess::PADDING` pixels of
+/// white border. Returns `None` if the image has too little ink to contain text, or `Some((cropped, dx, dy))` where
+/// `cropped` is `None` when the original image is already tight enough, and `(dx, dy)` maps coordinates in the cropped
+/// image back to `image`.
+pub(crate) fn crop_to_ink(image: &GrayImage) -> Option<(Option<GrayImage>, i32, i32)> {
+    let (w, h) = (image.width, image.height);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0usize, 0usize);
+    let mut ink = 0usize;
+    for y in 0..h {
+        let row = &image.pixels[y * w..(y + 1) * w];
+        for (x, &p) in row.iter().enumerate() {
+            if p < 128 {
+                ink += 1;
+                if x < min_x {
+                    min_x = x;
+                }
+                if x > max_x {
+                    max_x = x;
+                }
+                if y < min_y {
+                    min_y = y;
+                }
+                if y > max_y {
+                    max_y = y;
+                }
+            }
+        }
+    }
+    if ink < MIN_OCR_INK_PIXELS {
+        return None;
+    }
+    let pad = preprocess::PADDING;
+    let ink_w = max_x - min_x + 1;
+    let ink_h = max_y - min_y + 1;
+    let cw = ink_w + 2 * pad;
+    let ch = ink_h + 2 * pad;
+    // Only allocate and copy when trimming saves at least a quarter of the pixels.
+    if cw * ch * 4 >= w * h * 3 {
+        return Some((None, 0, 0));
+    }
+    let mut pixels = vec![0xFFu8; cw * ch];
+    for y in 0..ink_h {
+        let src = (min_y + y) * w + min_x;
+        let dst = (y + pad) * cw + pad;
+        pixels[dst..dst + ink_w].copy_from_slice(&image.pixels[src..src + ink_w]);
+    }
+    Some((Some(GrayImage::new(cw, ch, pixels)), min_x as i32 - pad as i32, min_y as i32 - pad as i32))
+}
+
 /// One recognized word and its bounding box (inclusive) in the image that was read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Word {
@@ -186,5 +241,33 @@ impl Rect {
 
     pub fn intersects(&self, other: &Rect) -> bool {
         !self.intersection(other).is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crop_to_ink_skips_blank_images_and_trims_margins_preserving_coordinates() {
+        let blank = GrayImage::new(100, 100, vec![0xFF; 100 * 100]);
+        assert!(crop_to_ink(&blank).is_none());
+
+        let mut pixels = vec![0xFF; 400 * 200];
+        // Draw a 20×10 black block at (300, 150).
+        for y in 150..160 {
+            for x in 300..320 {
+                pixels[y * 400 + x] = 0;
+            }
+        }
+        let img = GrayImage::new(400, 200, pixels);
+        let (cropped, dx, dy) = crop_to_ink(&img).expect("ink present");
+        let cropped = cropped.expect("should trim excess whitespace");
+        assert_eq!(cropped.width, 20 + 2 * preprocess::PADDING);
+        assert_eq!(cropped.height, 10 + 2 * preprocess::PADDING);
+        // Top-left ink pixel is at (PADDING, PADDING) in cropped and maps back to (300, 150).
+        assert_eq!(preprocess::PADDING as i32 + dx, 300);
+        assert_eq!(preprocess::PADDING as i32 + dy, 150);
+        assert_eq!(cropped.pixels[preprocess::PADDING * cropped.width + preprocess::PADDING], 0);
     }
 }

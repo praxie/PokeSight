@@ -325,6 +325,54 @@ fn is_plain(image: &RgbImage) -> bool {
     high - low < MIN_TILE_CONTRAST
 }
 
+/// Fast FNV-1a hash of a prepared grayscale image, used to deduplicate identical variants before running OCR.
+fn hash_gray(image: &GrayImage) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for v in [image.width as u64, image.height as u64] {
+        h ^= v;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    for &b in &image.pixels {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// True when two captures of the same size did not meaningfully change: at most a tiny handful of sampled pixels
+/// differ by more than 16 in any RGB channel. Static screens and unchanged turns return true in microseconds, while
+/// even a 2-letter name change (e.g. "Mew" → "Muk") exceeds the limit and triggers a fresh OCR pass.
+fn images_similar(a: &RgbImage, b: &RgbImage) -> bool {
+    if a.width != b.width || a.height != b.height {
+        return false;
+    }
+    let total = a.pixels.len();
+    if total == 0 {
+        return true;
+    }
+    let step = if total > 200_000 { 4 } else { 2 };
+    let samples = total.div_ceil(step);
+    let max_changed = (samples / 2000).clamp(4, 32);
+    let mut changed = 0usize;
+    for i in (0..total).step_by(step) {
+        let pa = a.pixels[i];
+        let pb = b.pixels[i];
+        if pa == pb {
+            continue;
+        }
+        let dr = ((pa >> 16) as i32 & 0xFF) - ((pb >> 16) as i32 & 0xFF);
+        let dg = ((pa >> 8) as i32 & 0xFF) - ((pb >> 8) as i32 & 0xFF);
+        let db = (pa as i32 & 0xFF) - (pb as i32 & 0xFF);
+        if dr.abs() > 16 || dg.abs() > 16 || db.abs() > 16 {
+            changed += 1;
+            if changed > max_changed {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Share of upper-case letters a word needs to count as a name in games that write names in capitals.
 const MIN_CAPITALS: f64 = 0.75;
 /// Characters OCR reads for a capital I at the start of a mixed-case name ("lgglybuff").
@@ -375,6 +423,9 @@ impl ScannerOptions {
     }
 }
 
+type TileKey = (usize, usize, usize, usize);
+type CachedReading = (RgbImage, Vec<Sighting>);
+
 /// Reads the opponents' name boxes from a screenshot (a selected area or the whole screen).
 pub struct BattleScanner {
     recognizer: Box<dyn TextRecognizer>,
@@ -383,6 +434,11 @@ pub struct BattleScanner {
     /// The game's letter shapes: learned from names Tesseract reads exactly, and used for a second reading of every
     /// image; `None` to read with Tesseract only.
     glyphs: Option<Arc<GlyphFont>>,
+    /// Colour and stroke-joining mode that last succeeded: tried first so steady-state scans exit early.
+    last_color: Option<TextColor>,
+    last_join: bool,
+    /// Cached readings per whole-screen tile (when no area is selected) so static desktop tiles are not re-OCRed.
+    tile_cache: HashMap<TileKey, CachedReading>,
 }
 
 type Accept<'a> = dyn Fn(&[Word], &GrayImage) -> bool + 'a;
@@ -395,7 +451,20 @@ impl BattleScanner {
         glyphs: Option<Arc<GlyphFont>>,
     ) -> BattleScanner {
         assert!(!options.text_colors.is_empty(), "At least one text colour is required");
-        BattleScanner { recognizer, matcher, options, glyphs }
+        BattleScanner {
+            recognizer,
+            matcher,
+            options,
+            glyphs,
+            last_color: None,
+            last_join: false,
+            tile_cache: HashMap::new(),
+        }
+    }
+
+    /// Drops cached whole-screen tile readings (e.g. on manual scan or reset).
+    pub fn clear_cache(&mut self) {
+        self.tile_cache.clear();
     }
 
     /// One entry per name box whose text matches a Pokémon, top to bottom. The text colour depends on the game, the
@@ -408,16 +477,18 @@ impl BattleScanner {
         if image.width * image.height > MAX_UNTILED_PIXELS {
             return self.scan_tiles(image, preferred);
         }
-        self.scan_area(image, preferred)
+        let tight = image.width * image.height <= preprocess::MAX_PIXELS_FOR_TIGHT_LIMITS;
+        self.scan_area(image, preferred, tight)
     }
 
     /// A whole screen in overlapping tiles: the text thresholds come from the colours of the image read, and a whole
     /// desktop (other windows, PokeSight's own blacked-out window) has little to do with the colours of the game's
     /// name box. Each name lies whole in some tile, because neighbouring tiles overlap by half. Tiles of one colour
-    /// are skipped.
+    /// and tiles unchanged since the last scan are skipped.
     fn scan_tiles(&mut self, image: &RgbImage, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
         let tile_width = (image.width / TILES_ACROSS).max(1);
         let tile_height = (image.height / TILES_DOWN).max(1);
+        let use_cache = preferred.is_empty();
         let mut sightings: Vec<Sighting> = Vec::new();
         for top in tile_starts(image.height, tile_height) {
             for left in tile_starts(image.width, tile_width) {
@@ -425,9 +496,26 @@ impl BattleScanner {
                 let height = tile_height.min(image.height - top);
                 let tile = image.sub_image(left, top, width, height);
                 if is_plain(&tile) {
+                    if use_cache {
+                        self.tile_cache.remove(&(left, top, width, height));
+                    }
                     continue;
                 }
-                for sighting in self.scan_area(&tile, preferred)? {
+                let key = (left, top, width, height);
+                let found = if use_cache
+                    && let Some((prev, cached)) = self.tile_cache.get(&key)
+                    && images_similar(prev, &tile)
+                {
+                    cached.clone()
+                } else {
+                    // Whole-screen tiles only try the widest text/background limit (as intended for full-screen scans).
+                    let result = self.scan_area(&tile, preferred, false)?;
+                    if use_cache {
+                        self.tile_cache.insert(key, (tile, result.clone()));
+                    }
+                    result
+                };
+                for sighting in found {
                     if !sightings.iter().any(|s| s.pokemon == sighting.pokemon) {
                         sightings.push(sighting);
                     }
@@ -437,9 +525,9 @@ impl BattleScanner {
         Ok(sightings)
     }
 
-    fn scan_area(&mut self, image: &RgbImage, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
+    fn scan_area(&mut self, image: &RgbImage, preferred: &Preferred, tight_limits: bool) -> Result<Vec<Sighting>, String> {
         if !self.options.floating_names {
-            return self.scan_boxes(image, &|_, _| true, preferred);
+            return self.scan_boxes(image, &|_, _| true, preferred, tight_limits);
         }
         let mut sightings = Vec::new();
         let mut read: Vec<Rect> = Vec::new();
@@ -455,8 +543,9 @@ impl BattleScanner {
                 (preprocess::source_share(prepared, centre) - bar_centre).abs() <= max_offset
             };
             let part = image.sub_image(area.x as usize, area.y as usize, area.width as usize, area.height as usize);
+            let part_tight = part.width * part.height <= preprocess::MAX_PIXELS_FOR_TIGHT_LIMITS;
             // The name is the line right above the bar; anything higher up in the area is the scene behind the label.
-            if let Some(sighting) = self.scan_boxes(&part, &centred, preferred)?.pop() {
+            if let Some(sighting) = self.scan_boxes(&part, &centred, preferred, part_tight)?.pop() {
                 sightings.push(sighting);
                 read.push(area);
             }
@@ -464,24 +553,98 @@ impl BattleScanner {
         Ok(sightings)
     }
 
-    fn scan_boxes(&mut self, image: &RgbImage, accept: &Accept<'_>, preferred: &Preferred) -> Result<Vec<Sighting>, String> {
-        let mut readings = Vec::new();
-        for color in self.options.text_colors.clone() {
-            for join_strokes in [false, true] {
-                for prepared in preprocess::prepare(image, color, join_strokes) {
-                    let words = self.recognizer.read(&prepared)?;
-                    readings.push(self.sightings(&words, &prepared, accept, preferred));
-                    if let Some(glyphs) = self.glyphs.clone() {
-                        // Read with what earlier images taught, then learn from this one.
-                        if !glyphs.is_empty() {
-                            readings.push(self.sightings(&glyphs.read(&prepared), &prepared, accept, preferred));
+    fn ordered_colors(&self) -> Vec<TextColor> {
+        let mut colors = self.options.text_colors.clone();
+        if let Some(last) = self.last_color
+            && let Some(pos) = colors.iter().position(|&c| c == last)
+            && pos > 0
+        {
+            colors.swap(0, pos);
+        }
+        colors
+    }
+
+    fn scan_boxes(
+        &mut self,
+        image: &RgbImage,
+        accept: &Accept<'_>,
+        preferred: &Preferred,
+        tight_limits: bool,
+    ) -> Result<Vec<Sighting>, String> {
+        let lum = preprocess::Luminance::of(image);
+        let glyphs = self.glyphs.clone();
+        let has_glyphs = glyphs.as_ref().is_some_and(|g| !g.is_empty());
+        // Reuse OCR results when two preprocessing variants produce the exact same prepared GrayImage.
+        let mut variant_cache: Vec<(u64, GrayImage, Vec<Vec<Sighting>>)> = Vec::new();
+        let mut all_readings: Vec<Vec<Sighting>> = Vec::new();
+
+        for color in self.ordered_colors() {
+            let masks = preprocess::text_masks(image, &lum, color, tight_limits);
+            let mut color_readings: Vec<Vec<Sighting>> = Vec::new();
+
+            for join_strokes in [self.last_join, !self.last_join] {
+                let mut join_readings: Vec<Vec<Sighting>> = Vec::new();
+                for text in &masks {
+                    for prepared in preprocess::prepare_mask(image.width, image.height, text, join_strokes) {
+                        let hash = hash_gray(&prepared);
+                        if let Some((_, _, cached)) = variant_cache.iter().find(|(h, img, _)| *h == hash && *img == prepared) {
+                            join_readings.extend(cached.iter().cloned());
+                            continue;
                         }
-                        self.learn(&glyphs, &words, &prepared);
+                        let mut produced: Vec<Vec<Sighting>> = Vec::new();
+                        // Try learned letter shapes first (pure Rust, ~100× faster than Tesseract): when they read
+                        // every word cleanly with zero unknown glyphs and match a name, Tesseract is unnecessary.
+                        let mut glyph_clean_hit = false;
+                        let mut glyph_readings_opt = None;
+                        if has_glyphs && let Some(g) = &glyphs {
+                            let glyph_words = g.read(&prepared);
+                            let glyph_sightings = self.sightings(&glyph_words, &prepared, accept, preferred);
+                            let has_unknown = glyph_words
+                                .iter()
+                                .any(|w| w.text.contains(crate::ocr::glyphs::UNKNOWN) && w.text.chars().count() >= 3);
+                            if !glyph_sightings.is_empty() && !has_unknown {
+                                produced.push(glyph_sightings);
+                                glyph_clean_hit = true;
+                            } else {
+                                glyph_readings_opt = Some(glyph_sightings);
+                            }
+                        }
+                        if !glyph_clean_hit {
+                            let words = self.recognizer.read(&prepared)?;
+                            produced.push(self.sightings(&words, &prepared, accept, preferred));
+                            if let Some(glyph_sightings) = glyph_readings_opt {
+                                produced.push(glyph_sightings);
+                            }
+                            if let Some(g) = &glyphs {
+                                self.learn(g, &words, &prepared);
+                            }
+                        }
+                        join_readings.extend(produced.iter().cloned());
+                        variant_cache.push((hash, prepared, produced));
+                    }
+                }
+                color_readings.extend(join_readings.iter().cloned());
+                // Early exit: this colour + stroke mode already reached multi-variant consensus.
+                if join_readings.len() >= MIN_READING_SUPPORT {
+                    let found = best(&join_readings);
+                    if !found.is_empty() {
+                        self.last_color = Some(color);
+                        self.last_join = join_strokes;
+                        return Ok(found);
                     }
                 }
             }
+            // Early exit: this colour already reached multi-variant consensus across both stroke modes.
+            if color_readings.len() >= MIN_READING_SUPPORT {
+                let found = best(&color_readings);
+                if !found.is_empty() {
+                    self.last_color = Some(color);
+                    return Ok(found);
+                }
+            }
+            all_readings.extend(color_readings);
         }
-        Ok(best(&readings))
+        Ok(best(&all_readings))
     }
 
     fn sightings(&self, words: &[Word], prepared: &GrayImage, accept: &Accept<'_>, preferred: &Preferred) -> Vec<Sighting> {
@@ -984,6 +1147,10 @@ pub struct MonitorCore {
     active: Vec<PokemonId>,
     team: Preferred,
     last_captures: Arc<Mutex<Vec<RgbImage>>>,
+    /// Last scanned image and reading per opponent region, so static frames skip OCR.
+    region_cache: Vec<Option<(RgbImage, Vec<Sighting>)>>,
+    /// Last scanned image and reading per own region.
+    own_cache: Vec<Option<(RgbImage, Vec<Sighting>)>>,
 }
 
 impl MonitorCore {
@@ -995,6 +1162,8 @@ impl MonitorCore {
         listener: Box<dyn FnMut(&Update) + Send>,
     ) -> MonitorCore {
         assert!(!regions.is_empty(), "At least one capture region is required");
+        let region_cache = vec![None; regions.len()];
+        let own_cache = vec![None; own_regions.len()];
         MonitorCore {
             screen,
             regions,
@@ -1007,6 +1176,8 @@ impl MonitorCore {
             active: Vec::new(),
             team: Preferred::none(),
             last_captures: Arc::new(Mutex::new(Vec::new())),
+            region_cache,
+            own_cache,
         }
     }
 
@@ -1015,12 +1186,21 @@ impl MonitorCore {
     }
 
     pub fn set_team(&mut self, team: Preferred) {
-        self.team = team;
+        if self.team != team {
+            self.team = team;
+            self.own_cache.fill(None);
+        }
+    }
+
+    fn clear_caches(&mut self) {
+        self.region_cache.fill(None);
+        self.own_cache.fill(None);
+        self.scanner.clear_cache();
     }
 
     /// One auto-detection step.
     pub fn poll(&mut self) {
-        let sightings = match self.read() {
+        let sightings = match self.read(false) {
             Ok(sightings) => sightings,
             Err(e) => return self.failed("Reading the screen failed", &e),
         };
@@ -1051,7 +1231,8 @@ impl MonitorCore {
 
     /// Reads the screen now and shows the result even if auto-detection would not count it as a battle.
     pub fn manual_scan(&mut self) {
-        match self.read() {
+        self.clear_caches();
+        match self.read(true) {
             Ok(sightings) if sightings.is_empty() => {
                 let current = self.current.clone();
                 let active = self.active.clone();
@@ -1075,6 +1256,7 @@ impl MonitorCore {
         self.recent_readings.clear();
         self.active.clear();
         self.recent_own.clear();
+        self.clear_caches();
         self.publish(Update::waiting());
     }
 
@@ -1085,23 +1267,52 @@ impl MonitorCore {
     }
 
     /// Scans every region and keeps the reading with the most recognized names (first region on a tie); the player's
-    /// own areas the same way.
-    fn read(&mut self) -> Result<Vec<Sighting>, String> {
-        let mut captures = Vec::new();
-        let mut readings = Vec::new();
-        for region in self.regions.clone() {
+    /// own areas the same way. Regions whose image did not meaningfully change since the last scan reuse their previous
+    /// reading instead of running OCR again.
+    fn read(&mut self, force: bool) -> Result<Vec<Sighting>, String> {
+        let mut captures = Vec::with_capacity(self.regions.len() + self.own_regions.len());
+        let mut readings = Vec::with_capacity(self.regions.len());
+        for i in 0..self.regions.len() {
+            let region = self.regions[i];
             let image = self.screen.capture(&region)?;
-            readings.push(self.scanner.scan(&image, &Preferred::none())?);
+            let found = if !force
+                && let Some((prev, cached)) = &self.region_cache[i]
+                && images_similar(prev, &image)
+            {
+                cached.clone()
+            } else {
+                let scanned = self.scanner.scan(&image, &Preferred::none())?;
+                self.region_cache[i] = Some((image.clone(), scanned.clone()));
+                scanned
+            };
+            readings.push(found);
             captures.push(image);
         }
-        let mut own_readings = Vec::new();
-        let team = self.team.clone();
-        for region in self.own_regions.clone() {
-            let image = self.screen.capture(&region)?;
-            own_readings.push(self.scanner.scan(&image, &team)?);
-            captures.push(image);
-        }
-        if !self.own_regions.is_empty() {
+        let foes = most_names(readings);
+        // Only spend OCR on the player's own name boxes when a team is configured and a battle is active (or forced).
+        let in_battle = self.current.state == State::InBattle || !foes.is_empty();
+        let scan_own = !self.own_regions.is_empty() && !self.team.is_empty() && (in_battle || force);
+        let need_own_preview = !self.own_regions.is_empty()
+            && (force || self.last_captures.lock().unwrap_or_else(|e| e.into_inner()).len() < self.regions.len() + self.own_regions.len());
+        if scan_own {
+            let mut own_readings = Vec::with_capacity(self.own_regions.len());
+            let team = self.team.clone();
+            for i in 0..self.own_regions.len() {
+                let region = self.own_regions[i];
+                let image = self.screen.capture(&region)?;
+                let found = if !force
+                    && let Some((prev, cached)) = &self.own_cache[i]
+                    && images_similar(prev, &image)
+                {
+                    cached.clone()
+                } else {
+                    let scanned = self.scanner.scan(&image, &team)?;
+                    self.own_cache[i] = Some((image.clone(), scanned.clone()));
+                    scanned
+                };
+                own_readings.push(found);
+                captures.push(image);
+            }
             let mut own: Vec<PokemonId> = Vec::new();
             for s in most_names(own_readings) {
                 if !own.contains(&s.pokemon) && own.len() < MAX_ACTIVE {
@@ -1109,9 +1320,21 @@ impl MonitorCore {
                 }
             }
             self.read_own(own);
+        } else if need_own_preview {
+            for &region in &self.own_regions {
+                if let Ok(image) = self.screen.capture(&region) {
+                    captures.push(image);
+                }
+            }
+        } else if !self.own_regions.is_empty() {
+            // Keep the last preview captures for own_regions without re-capturing every tick while idle.
+            let prev = self.last_captures.lock().unwrap_or_else(|e| e.into_inner());
+            if prev.len() > self.regions.len() {
+                captures.extend_from_slice(&prev[self.regions.len()..]);
+            }
         }
         *self.last_captures.lock().unwrap_or_else(|e| e.into_inner()) = captures;
-        Ok(most_names(readings))
+        Ok(foes)
     }
 
     /// Each Pokémon in two of the last three own readings is an active one; single misreads are not. They are ordered
@@ -1459,5 +1682,89 @@ mod tests {
         let mut image = RgbImage::filled(50, 20, 0xFFFFFF);
         image.set(3, 0, 0);
         assert!(!is_plain(&image));
+    }
+
+    #[test]
+    fn unchanged_frames_skip_ocr_and_manual_scan_forces_rescan() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CountingRecognizer {
+            calls: Arc<AtomicUsize>,
+            words: Arc<Mutex<Vec<Word>>>,
+        }
+        impl TextRecognizer for CountingRecognizer {
+            fn read(&mut self, _: &GrayImage) -> Result<Vec<Word>, String> {
+                self.calls.fetch_add(1, Ordering::Relaxed);
+                Ok(self.words.lock().unwrap().clone())
+            }
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let words = Arc::new(Mutex::new(vec![Word::new("GENGAR", 0, 0, 60, 10)]));
+        let scanner = BattleScanner::new(
+            Box::new(CountingRecognizer { calls: calls.clone(), words }),
+            Arc::new(matcher()),
+            ScannerOptions::default(),
+            None,
+        );
+        let mut core = MonitorCore::new(
+            Box::new(FixedScreen),
+            vec![CaptureRegion::new(0, 0, 64, 64).unwrap()],
+            vec![CaptureRegion::new(0, 64, 64, 64).unwrap()],
+            scanner,
+            Box::new(|_| {}),
+        );
+        // Poll 1: opponent region is scanned; own_region is skipped because team is empty.
+        core.poll();
+        let after_first = calls.load(Ordering::Relaxed);
+        assert!(after_first > 0);
+        // Polls 2 & 3 on identical pixels reuse the cached reading without calling the recognizer again.
+        core.poll();
+        core.poll();
+        assert_eq!(calls.load(Ordering::Relaxed), after_first, "static frame must not re-run OCR");
+        assert_eq!(core.current().state, State::InBattle);
+        // Manual scan clears caches and runs OCR again.
+        core.manual_scan();
+        assert!(calls.load(Ordering::Relaxed) > after_first, "manual scan must force a fresh OCR pass");
+    }
+
+    #[test]
+    fn scanner_early_exits_after_matching_color_and_deduplicates_variants() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CountingRecognizer {
+            calls: Arc<AtomicUsize>,
+        }
+        impl TextRecognizer for CountingRecognizer {
+            fn read(&mut self, _: &GrayImage) -> Result<Vec<Word>, String> {
+                self.calls.fetch_add(1, Ordering::Relaxed);
+                Ok(vec![Word::new("GENGAR", 0, 0, 60, 10)])
+            }
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut scanner = BattleScanner::new(
+            Box::new(CountingRecognizer { calls: calls.clone() }),
+            Arc::new(matcher()),
+            ScannerOptions::default(),
+            None,
+        );
+        // A clean dark-on-light box: Dark text produces variants that match immediately, skipping Light completely.
+        let img = crate::ocr::preprocess::tests::name_box(6, 1);
+        let found = scanner.scan(&img, &Preferred::none()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].pokemon, PokemonId::of(94));
+        // Without early exit & dedup, 2 colors × 2 joins × variants would invoke OCR many more times.
+        assert!(calls.load(Ordering::Relaxed) <= 3, "expected early exit, got {} OCR calls", calls.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn images_similar_detects_small_name_changes() {
+        let a = RgbImage::filled(200, 100, 0x202020);
+        let mut b = a.clone();
+        assert!(images_similar(&a, &b));
+        // Changing a 14×10 block (like two letters of a Pokémon name) must invalidate similarity.
+        for y in 20..30 {
+            for x in 40..54 {
+                b.set(x, y, 0xFFFFFF);
+            }
+        }
+        assert!(!images_similar(&a, &b));
     }
 }

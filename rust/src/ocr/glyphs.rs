@@ -204,24 +204,39 @@ impl GlyphFont {
     /// Learns the letters of a word that OCR read as `text`: only if the word has exactly one letter shape per
     /// character (letters that touch or broke apart are not learned). Returns whether the letters were learned.
     pub fn learn(&self, prepared: &GrayImage, word: &Word, text: &str) -> bool {
-        let mask = mask(prepared);
+        let letters: Vec<char> = text.chars().collect();
+        if letters.is_empty() || letters.iter().any(|c| c.is_whitespace()) {
+            return false;
+        }
+        // Only run connected-components on the word's bounding box (with a small margin) instead of the whole image.
+        let margin = 4i32;
+        let x0 = (word.left - margin).clamp(0, prepared.width as i32) as usize;
+        let y0 = (word.top - margin).clamp(0, prepared.height as i32) as usize;
+        let x1 = (word.right + 1 + margin).clamp(0, prepared.width as i32) as usize;
+        let y1 = (word.bottom + 1 + margin).clamp(0, prepared.height as i32) as usize;
+        if x1 <= x0 || y1 <= y0 {
+            return false;
+        }
+        let (sub_w, sub_h) = (x1 - x0, y1 - y0);
+        let mut sub_mask = Vec::with_capacity(sub_w * sub_h);
+        for y in y0..y1 {
+            let row = &prepared.pixels[y * prepared.width + x0..y * prepared.width + x1];
+            sub_mask.extend(row.iter().map(|&p| p < 128));
+        }
         let mut cells = Vec::new();
-        for line in lines(&mask, prepared.width, prepared.height) {
+        for line in lines(&sub_mask, sub_w, sub_h) {
             for cell in line {
-                if cell.center_x() >= word.left
-                    && cell.center_x() <= word.right
-                    && cell.center_y() >= word.top
-                    && cell.center_y() <= word.bottom
-                {
+                let cx = cell.center_x() + x0 as i32;
+                let cy = cell.center_y() + y0 as i32;
+                if cx >= word.left && cx <= word.right && cy >= word.top && cy <= word.bottom {
                     cells.push(cell);
                 }
             }
         }
-        let letters: Vec<char> = text.chars().collect();
-        if cells.len() != letters.len() || letters.iter().any(|c| c.is_whitespace()) {
+        if cells.len() != letters.len() {
             return false;
         }
-        let glyphs = glyphs(&mask, prepared.width, &cells);
+        let glyphs = glyphs(&sub_mask, sub_w, &cells);
         if glyphs.is_empty() {
             return false;
         }
@@ -239,18 +254,28 @@ impl GlyphFont {
         if shapes.letters.is_empty() {
             return Vec::new();
         }
-        let mask = mask(prepared);
+        let Some((cropped, dx, dy)) = super::crop_to_ink(prepared) else {
+            return Vec::new();
+        };
+        let target = cropped.as_ref().unwrap_or(prepared);
+        let mask = mask(target);
         let mut words = Vec::new();
-        for line in lines(&mask, prepared.width, prepared.height) {
+        for line in lines(&mask, target.width, target.height) {
             for word in split_words(&line) {
-                let glyphs = glyphs(&mask, prepared.width, &word);
+                let glyphs = glyphs(&mask, target.width, &word);
                 if glyphs.is_empty() {
                     continue;
                 }
                 let text: String = glyphs.iter().map(|g| shapes.classify(g)).collect();
                 if text.chars().any(|c| c != UNKNOWN) {
                     let b = word.iter().skip(1).fold(word[0], |a, c| a.union(c));
-                    words.push(Word { text, left: b.left, top: b.top, right: b.right, bottom: b.bottom });
+                    words.push(Word {
+                        text,
+                        left: b.left + dx,
+                        top: b.top + dy,
+                        right: b.right + dx,
+                        bottom: b.bottom + dy,
+                    });
                 }
             }
         }

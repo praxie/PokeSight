@@ -66,16 +66,20 @@ impl TesseractRecognizer {
 
 impl TextRecognizer for TesseractRecognizer {
     fn read(&mut self, image: &GrayImage) -> Result<Vec<Word>, String> {
+        let Some((cropped, dx, dy)) = super::crop_to_ink(image) else {
+            return Ok(Vec::new());
+        };
+        let target = cropped.as_ref().unwrap_or(image);
         let mut words = Vec::new();
         // SAFETY: the image buffer lives until Clear(); every returned text and iterator is freed.
         unsafe {
             TessBaseAPISetImage(
                 self.api,
-                image.pixels.as_ptr(),
-                image.width as c_int,
-                image.height as c_int,
+                target.pixels.as_ptr(),
+                target.width as c_int,
+                target.height as c_int,
                 1,
-                image.width as c_int,
+                target.width as c_int,
             );
             if TessBaseAPIRecognize(self.api, ptr::null_mut()) != 0 {
                 TessBaseAPIClear(self.api);
@@ -93,7 +97,13 @@ impl TextRecognizer for TesseractRecognizer {
                         let page = TessResultIteratorGetPageIterator(iterator);
                         TessPageIteratorBoundingBox(page, level, &mut left, &mut top, &mut right, &mut bottom);
                         if !value.is_empty() {
-                            words.push(Word { text: value, left, top, right, bottom });
+                            words.push(Word {
+                                text: value,
+                                left: left + dx,
+                                top: top + dy,
+                                right: right + dx,
+                                bottom: bottom + dy,
+                            });
                         }
                     }
                     if TessResultIteratorNext(iterator, level) == 0 {
