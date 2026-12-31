@@ -88,9 +88,12 @@ export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc-posix
 export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++-posix
 export BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu="--target=x86_64-w64-mingw32 -I/usr/x86_64-w64-mingw32/include -I$GCC_INCLUDE"
 # The C++ runtime of the static Tesseract, linked statically too, after the libraries that use it.
+# Disable ASLR base relocations: GNU ld (MinGW binutils 2.42) emits bogus HIGHLOW base relocations for native PE TLS
+# SECREL offsets introduced in Rust 1.101+, causing Windows ASLR to corrupt TLS offsets and crash on startup (0xc0000005).
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static-libgcc -C link-arg=-l:libstdc++.a \
 -C link-arg=-l:libwinpthread.a -C link-arg=-lmingwex -C link-arg=-lmsvcrt -C link-arg=-lkernel32 \
--C link-arg=-lgcc_eh -C link-arg=-lgcc"
+-C link-arg=-lgcc_eh -C link-arg=-lgcc \
+-C link-arg=-Wl,--disable-dynamicbase -C link-arg=-Wl,--disable-high-entropy-va"
 cargo build --manifest-path "$RUST_DIR/Cargo.toml" --release --target "$TARGET"
 
 EXE="$RUST_DIR/target/$TARGET/release/pokesight.exe"

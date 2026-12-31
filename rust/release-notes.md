@@ -1,1 +1,1 @@
-Menor consumo de CPU durante el escaneo en segundo plano: se omiten capturas sin cambios, se acorta el número de pasadas de OCR por ciclo y se optimiza el preprocesado de imagen.
+Corrige un cierre al arrancar en Windows en la versión 2.1.3 y mantiene todas las mejoras de consumo de CPU.
